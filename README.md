@@ -56,9 +56,31 @@ The first time, the plugin offers to restart the Copilot app with accessibility 
    | `routes/*.php` | the controllers and views in it |
 
    Other projects: files pulled in with relative `require`/`include` (PHP) or `import` (JavaScript/TypeScript), and classes found through composer's PSR-4 map. The first question of a chat also carries a short list of the project's files, so Copilot knows where things are. Later questions in the same chat send only new or changed files.
-2. **Ask.** Type your request, for example *improve this layout and make the menu responsive*. With **Agent** ticked, Copilot is told to answer with the complete content of every file it creates or changes, each one starting with its path (`// FILE: app/Http/Controllers/HomeController.php`).
-3. **Review.** **Review and apply** lists the files Copilot wants to create, update or delete, with a side-by-side diff. Updates that look partial (a "rest of the code unchanged" comment, or much shorter than the current file) and deletions start unticked. Nothing is written until you press **Apply selected**.
-4. **Undo.** After applying, **Undo these changes** puts every file back and removes the files it created.
+2. **Ask.** Type your request, for example *improve this layout and make the menu responsive*. Write `@ProductController`, `@layouts.app` or `@routes/web.php` to send other files too. With **Agent** ticked, Copilot is told to answer with the complete content of every file it creates or changes, each one starting with its path (`// FILE: app/Http/Controllers/HomeController.php`). For a big file it may instead send only the changed parts, as `EDIT: path` with `SEARCH`/`REPLACE` pairs.
+3. **Review.** **Review and apply** lists the files Copilot wants to create, update, edit or delete, with a side-by-side diff. Updates that look partial (a "rest of the code unchanged" comment, or much shorter than the current file), edits whose SEARCH text isn't in the file, and deletions start unticked. Nothing is written until you press **Apply selected**. In a git project, a checkpoint is saved first as a git stash entry, without touching your files.
+4. **Check.** The written files are checked: PHP files with `php -l`, and Blade files for an `@if`, `@foreach` or `@section` left open. Problems come with **Ask Copilot to fix them**, which sends them along with the files as they are now.
+5. **Undo.** **Undo these changes** puts every file back and removes the files the plugin created.
+
+**Plan first.** For a bigger job, for example *add a Category module with a migration, model, controller, views and routes*, tick **Plan first**. Copilot answers with a list of steps, one per file. Untick any steps you don't want and press **Run the plan**: the plugin asks Copilot for each step in turn, shows its review, and goes on after you apply it. When a step isn't applied or has problems, the plan pauses with **Continue** and **Skip**.
+
+**Right-click in the editor → Copilot Agent:**
+
+| Action | What it does |
+|---|---|
+| **Fix with Copilot...** | Paste the error message or stack trace; it's taken from the clipboard when it looks like one. The project files the error names, the cursor line and the result of `php -l` on the file go along. |
+| **Explain** | Explains the selection, or the whole file without a selection. |
+| **Add Comments** | Adds docblocks and short inline comments without changing what the code does. |
+| **Write Tests** | Creates PHPUnit tests in `tests/` for the selection or file. |
+| **Optimize** | Improves readability, performance and Laravel best practices without changing behavior. |
+
+**More ▾ menu:**
+
+- **Project notes.** Opens `.jrpilot/notes.md`, your conventions (Laravel version, CSS framework, language of the texts...), which is sent with the first question of every chat. When Copilot writes `REMEMBER: ...`, one click adds it to the notes.
+- **Saved chats.** Every chat is saved per project in the NetBeans user folder, not in your project. Reopen or delete them; reopened chats keep their Review buttons.
+- **Git: review my uncommitted changes.** Sends your `git diff` and asks Copilot for bugs, security problems and improvements.
+- **Git: write a commit message and commit.** Copilot writes the message and you edit it. **Commit** runs `git add -A` and `git commit` with your own git identity.
+
+**Laravel facts** go with the first question of a chat: the table columns read from the migrations, and the names of the `.env` settings (never their values). You can also include the routes from `php artisan route:list`; that's off by default, because it starts your app.
 
 More:
 
@@ -88,6 +110,13 @@ More:
 | Copilot Agent: project file list | 1,500 characters |
 | Copilot Agent: when Copilot asks for files | `ask` (a Send button), `always` or `never` |
 | Copilot Agent: most file-request rounds per question | 3 |
+| Copilot Agent: PHP executable (checks, artisan) | `php` (from PATH) |
+| Copilot Agent: check the written files after applying | on |
+| Copilot Agent: when the check finds problems | `ask` (a Fix button), `always` or `never` |
+| Copilot Agent: most fix rounds after one apply | 2 |
+| Copilot Agent: git checkpoint before applying | on |
+| Copilot Agent: Laravel table columns / `.env` names / routes | on / on / off |
+| Copilot Agent: save chats | on |
 
 ## How it works
 

@@ -124,14 +124,17 @@ class AgentProtocolTest {
         List<AgentProtocol.SentFile> files = List.of(
                 new AgentProtocol.SentFile("resources/views/master.blade.php", "the file I am working on", "<html>```x```</html>", false));
         String p = AgentProtocol.buildPrompt("shop", "Laravel", "resources/views/master.blade.php", "app/: x.php\n",
-                files, List.of("app/Models/User.php"), "", "Improve it", true);
+                "- Bootstrap 5", "DATABASE TABLES:\nusers: id, name string", files, List.of("app/Models/User.php"), "", "Improve it", true);
         assertTrue(p.contains("PROJECT: shop (Laravel)"));
+        assertTrue(p.contains("PROJECT NOTES (my conventions - follow them):\n- Bootstrap 5"));
+        assertTrue(p.contains("users: id, name string"));
+        assertTrue(p.contains("<<<<<<< SEARCH"));
         assertTrue(p.contains("=== FILE: resources/views/master.blade.php"));
         assertTrue(p.contains("~~~~blade"), "content with ``` must use a ~~~~ fence");
         assertTrue(p.contains("NEED FILE"));
         assertTrue(p.contains("app/Models/User.php"));
         assertTrue(p.endsWith("MY REQUEST:\nImprove it"));
-        String chat = AgentProtocol.buildPrompt("shop", "", "", "", files, List.of(), "", "Explain", false);
+        String chat = AgentProtocol.buildPrompt("shop", "", "", "", "", "", files, List.of(), "", "Explain", false);
         assertFalse(chat.contains("HOW TO ANSWER"));
     }
 }

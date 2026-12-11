@@ -6,6 +6,22 @@
 
 # Changelog
 
+## 0.3.0 - 2026-12-11
+
+The Copilot Agent window does more of what Copilot can't do by itself.
+
+- **Check and fix loop.** After applying, the written files are checked: PHP files with `php -l`, and Blade files for an `@if`/`@foreach`/`@section`... left open. Problems are shown with **Ask Copilot to fix them**, which sends the problems with the files as they are now (or sends them automatically - see Options), up to 2 rounds.
+- **Edits for big files.** Copilot may answer with an `EDIT: path` block of `SEARCH`/`REPLACE` pairs instead of the whole file. Each SEARCH must match the current file once: exactly, or line by line ignoring indentation (the new lines then take the file's indentation). An edit that does not match is shown as failed and can't be applied.
+- **Plan first.** With **Plan first** ticked, Copilot first answers with a plan (one step per file). Untick steps you don't want and press **Run the plan**: the plugin asks for each step in turn and opens its review; after you apply it, it goes on. When a step is not applied, has problems, or gives no files, the plan pauses with **Continue** and **Skip**.
+- **Editor right-click → Copilot Agent:** Fix with Copilot..., Explain, Add Comments, Write Tests, Optimize - on the selection or the whole file. **Fix with Copilot** takes the error message (pasted, or from the clipboard when it looks like one), sends the project files it names (stack trace paths), the cursor line and `php -l` of the file. Also in Tools → Copilot App.
+- **Project notes:** `.jrpilot/notes.md` (More → Project notes) is sent with the first question of every chat. Copilot can propose notes with `REMEMBER: ...`, added with one click.
+- **@mentions:** `@ProductController`, `@layouts.app`, `@routes/web.php` in a question send those files along.
+- **Laravel facts** with the first question: table columns read from the migrations (creates, added/dropped/renamed columns) and the `.env` setting names (never values). Optional: the routes from `php artisan route:list` (off by default because it starts the app).
+- **Saved chats** per project (More → Saved chats...), kept in the NetBeans user folder, not in the project. Reopened chats keep their Review buttons.
+- **Git:** before applying, a checkpoint is saved as a git stash entry without touching your files (`git stash list`). More → Git: review my uncommitted changes (sends the diff); write a commit message and commit (you edit the message; runs `git add -A` and `git commit` as you).
+- Options: PHP executable, check after applying, sending problems, fix rounds, git checkpoint, Laravel facts, saving chats. The options page scrolls.
+- Live-tested with the Copilot app: EDIT answers apply; plans copied from the app (list numbers lost, lines repeated, `\_`) are read correctly.
+
 ## 0.2.0 - 2026-12-11
 
 New **Copilot Agent** window (Window → Copilot Agent, Tools → Copilot App, `Ctrl+Alt+Shift+A`): a chat with the Copilot app that knows your project and can change its files.

@@ -52,6 +52,15 @@ final class PilotOptionsPanel extends JPanel {
     private final JSpinner treeChars = new JSpinner(new SpinnerNumberModel(1500, 0, 20000, 250));
     private final JComboBox<String> sendNeeded = new JComboBox<>(new String[]{"ask", "always", "never"});
     private final JSpinner needRounds = new JSpinner(new SpinnerNumberModel(3, 0, 10, 1));
+    private final JTextField phpExe = new JTextField(30);
+    private final JCheckBox checkAfter = new JCheckBox("Check the written files (php -l, Blade @if/@endif...) after applying");
+    private final JComboBox<String> sendProblems = new JComboBox<>(new String[]{"ask", "always", "never"});
+    private final JSpinner fixRounds = new JSpinner(new SpinnerNumberModel(2, 0, 10, 1));
+    private final JCheckBox gitCheckpoint = new JCheckBox("Git projects: save a checkpoint (git stash entry, files untouched) before applying");
+    private final JCheckBox laravelColumns = new JCheckBox("Laravel: send the table columns (read from the migrations)");
+    private final JCheckBox laravelEnv = new JCheckBox("Laravel: send the .env setting names (never their values)");
+    private final JCheckBox laravelRoutes = new JCheckBox("Laravel: send the routes (runs php artisan route:list, which starts your app)");
+    private final JCheckBox saveChats = new JCheckBox("Save chats so they can be reopened (in the NetBeans user folder)");
 
     PilotOptionsPanel() {
         super(new GridBagLayout());
@@ -79,6 +88,15 @@ final class PilotOptionsPanel extends JPanel {
         row(y++, "Project file list (characters, 0 = none):", treeChars, new JLabel("sent with the first question of a chat"));
         row(y++, "When Copilot asks for files:", sendNeeded, new JLabel("ask = a Send button, always = send them at once"));
         row(y++, "Most file-request rounds per question:", needRounds, null);
+        row(y++, "PHP executable (checks, artisan):", phpExe, new JLabel("\"php\" = the one on PATH"));
+        full(y++, checkAfter);
+        row(y++, "When the check finds problems:", sendProblems, new JLabel("ask = a Fix button, always = send them at once"));
+        row(y++, "Most fix rounds after one apply:", fixRounds, null);
+        full(y++, gitCheckpoint);
+        full(y++, laravelColumns);
+        full(y++, laravelEnv);
+        full(y++, laravelRoutes);
+        full(y++, saveChats);
         GridBagConstraints filler = new GridBagConstraints();
         filler.gridy = y;
         filler.weighty = 1;
@@ -126,6 +144,15 @@ final class PilotOptionsPanel extends JPanel {
         treeChars.setValue(Settings.treeChars());
         sendNeeded.setSelectedItem(Settings.sendNeededFiles());
         needRounds.setValue(Settings.maxNeedRounds());
+        phpExe.setText(Settings.phpExe());
+        checkAfter.setSelected(Settings.checkAfterApply());
+        sendProblems.setSelectedItem(Settings.sendProblems());
+        fixRounds.setValue(Settings.maxFixRounds());
+        gitCheckpoint.setSelected(Settings.gitCheckpoint());
+        laravelColumns.setSelected(Settings.laravelColumns());
+        laravelEnv.setSelected(Settings.laravelEnv());
+        laravelRoutes.setSelected(Settings.laravelRoutes());
+        saveChats.setSelected(Settings.saveChats());
     }
 
     void store() {
@@ -143,6 +170,15 @@ final class PilotOptionsPanel extends JPanel {
         p.putInt("treeChars", (Integer) treeChars.getValue());
         p.put("sendNeededFiles", (String) sendNeeded.getSelectedItem());
         p.putInt("maxNeedRounds", (Integer) needRounds.getValue());
+        p.put("phpExe", phpExe.getText().trim().isEmpty() ? "php" : phpExe.getText().trim());
+        p.putBoolean("checkAfterApply", checkAfter.isSelected());
+        p.put("sendProblems", (String) sendProblems.getSelectedItem());
+        p.putInt("maxFixRounds", (Integer) fixRounds.getValue());
+        p.putBoolean("gitCheckpoint", gitCheckpoint.isSelected());
+        p.putBoolean("laravelColumns", laravelColumns.isSelected());
+        p.putBoolean("laravelEnv", laravelEnv.isSelected());
+        p.putBoolean("laravelRoutes", laravelRoutes.isSelected());
+        p.putBoolean("saveChats", saveChats.isSelected());
     }
 
     boolean changed() {
@@ -158,6 +194,15 @@ final class PilotOptionsPanel extends JPanel {
                 || !maxRelated.getValue().equals(Settings.maxRelatedFiles())
                 || !treeChars.getValue().equals(Settings.treeChars())
                 || !Settings.sendNeededFiles().equals(sendNeeded.getSelectedItem())
-                || !needRounds.getValue().equals(Settings.maxNeedRounds());
+                || !needRounds.getValue().equals(Settings.maxNeedRounds())
+                || !phpExe.getText().trim().equals(Settings.phpExe())
+                || checkAfter.isSelected() != Settings.checkAfterApply()
+                || !Settings.sendProblems().equals(sendProblems.getSelectedItem())
+                || !fixRounds.getValue().equals(Settings.maxFixRounds())
+                || gitCheckpoint.isSelected() != Settings.gitCheckpoint()
+                || laravelColumns.isSelected() != Settings.laravelColumns()
+                || laravelEnv.isSelected() != Settings.laravelEnv()
+                || laravelRoutes.isSelected() != Settings.laravelRoutes()
+                || saveChats.isSelected() != Settings.saveChats();
     }
 }

@@ -504,6 +504,252 @@ public final class ProjectContext {
         return map;
     }
 
+    // ------------------------------------------------------------------ @mentions, notes, error paths
+
+    /**
+     * The project file an "@name" in a question means: a project path, a Laravel view name
+     * (layouts.app), or a file name with or without extension (ProductController, web.php).
+     * Null when nothing or more than one file matches.
+     */
+    public String resolveMention(String token) {
+        String t = token.replaceAll("^@+", "").replaceAll("[.,;:!?)]+$", "");
+        if (t.isEmpty()) {
+            return null;
+        }
+        String safe = AgentProtocol.safePath(t);
+        if (safe != null && exists(safe)) {
+            return safe;
+        }
+        if (laravel && t.matches("[\\w-]+(\\.[\\w-]+)+") && !t.matches(".*\\.(php|js|ts|css|json|vue|md|xml|sql|env)$")) {
+            String v = viewPath(t);
+            if (exists(v)) {
+                return v;
+            }
+        }
+        String lower = t.toLowerCase(Locale.ROOT);
+        List<String> hits = new ArrayList<>();
+        for (String f : files()) {
+            String name = f.substring(f.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
+            String bare = name.endsWith(".blade.php") ? name.substring(0, name.length() - 10)
+                    : name.contains(".") ? name.substring(0, name.lastIndexOf('.')) : name;
+            if (name.equals(lower) || bare.equals(lower) || f.toLowerCase(Locale.ROOT).endsWith("/" + lower)) {
+                hits.add(f);
+            }
+        }
+        if (hits.size() > 1) {
+            // prefer app/ over tests/ and others
+            List<String> app = hits.stream().filter(h -> h.startsWith("app/") || h.startsWith("resources/") || h.startsWith("routes/")).toList();
+            if (app.size() == 1) {
+                return app.get(0);
+            }
+        }
+        return hits.size() == 1 ? hits.get(0) : null;
+    }
+
+    /** "@tokens" of a question (everything after '@' up to a space). */
+    public static List<String> mentions(String request) {
+        List<String> out = new ArrayList<>();
+        Matcher m = Pattern.compile("(?<![\\w@])@([\\w./-]+)").matcher(request);
+        while (m.find()) {
+            String t = m.group(1).replaceAll("[.,;:!?)]+$", "");
+            if (!t.isEmpty()) {
+                out.add(t);
+            }
+        }
+        return out;
+    }
+
+    public static final String NOTES = ".jrpilot/notes.md";
+
+    /** The project notes (.jrpilot/notes.md), "" when there are none. */
+    public String notes() {
+        return exists(NOTES) ? readFull(NOTES) : "";
+    }
+
+    /**
+     * Project files named in an error message or stack trace ("/full/path/app/X.php:12",
+     * "app/X.php on line 3", "resources/views/a.blade.php").
+     */
+    public List<String> pathsInText(String text) {
+        Set<String> out = new java.util.LinkedHashSet<>();
+        String rootFwd = root.toString().replace('\\', '/');
+        Matcher m = Pattern.compile("([A-Za-z]:)?[\\w./\\\\-]+\\.(?:php|js|ts|vue|css|json)").matcher(text);
+        while (m.find()) {
+            String p = m.group().replace('\\', '/');
+            int at = p.toLowerCase(Locale.ROOT).indexOf(rootFwd.toLowerCase(Locale.ROOT));
+            if (at >= 0) {
+                p = p.substring(at + rootFwd.length()).replaceAll("^/+", "");
+            }
+            String safe = AgentProtocol.safePath(p);
+            if (safe != null && exists(safe)) {
+                out.add(safe);
+            } else {
+                // compiled blade views and absolute paths of another checkout: match by the tail
+                for (String f : files()) {
+                    if (p.endsWith("/" + f)) {
+                        out.add(f);
+                        break;
+                    }
+                }
+            }
+        }
+        return new ArrayList<>(out);
+    }
+
+    // ------------------------------------------------------------------ Laravel facts
+
+    private static final Pattern SCHEMA = Pattern.compile("Schema::(create|table)\\s*\\(\\s*['\"](\\w+)['\"]");
+    private static final Pattern COLUMN = Pattern.compile("\\$table->(\\w+)\\(\\s*(?:['\"](\\w+)['\"])?");
+    private static final Pattern DROP = Pattern.compile("\\$table->dropColumn\\(\\s*\\[?([^)\\]]*)");
+    private static final Pattern RENAME = Pattern.compile("\\$table->renameColumn\\(\\s*['\"](\\w+)['\"]\\s*,\\s*['\"](\\w+)['\"]");
+
+    /** Table -> columns ("name string"), built from the migrations' up() methods in date order. */
+    public Map<String, Map<String, String>> tables() {
+        Map<String, Map<String, String>> tables = new TreeMap<>();
+        for (String f : files()) {
+            if (!f.startsWith("database/migrations/") || !f.endsWith(".php")) {
+                continue;
+            }
+            String t = read(f);
+            int down = t.indexOf("function down");
+            if (down > 0) {
+                t = t.substring(0, down);
+            }
+            Matcher s = SCHEMA.matcher(t);
+            List<int[]> starts = new ArrayList<>();
+            List<String> names = new ArrayList<>();
+            List<Boolean> creates = new ArrayList<>();
+            while (s.find()) {
+                starts.add(new int[]{s.start(), s.end()});
+                names.add(s.group(2));
+                creates.add(s.group(1).equals("create"));
+            }
+            for (int k = 0; k < starts.size(); k++) {
+                String body = t.substring(starts.get(k)[1], k + 1 < starts.size() ? starts.get(k + 1)[0] : t.length());
+                Map<String, String> cols = creates.get(k) ? new LinkedHashMap<>()
+                        : tables.computeIfAbsent(names.get(k), x -> new LinkedHashMap<>());
+                if (creates.get(k)) {
+                    tables.put(names.get(k), cols);
+                }
+                Matcher d = DROP.matcher(body);
+                while (d.find()) {
+                    for (String c : d.group(1).split(",")) {
+                        cols.remove(c.replaceAll("['\"\\s]", ""));
+                    }
+                }
+                Matcher rn = RENAME.matcher(body);
+                while (rn.find()) {
+                    // keep the column's position
+                    Map<String, String> renamed = new LinkedHashMap<>();
+                    for (Map.Entry<String, String> e : cols.entrySet()) {
+                        renamed.put(e.getKey().equals(rn.group(1)) ? rn.group(2) : e.getKey(), e.getValue());
+                    }
+                    cols.clear();
+                    cols.putAll(renamed);
+                }
+                Matcher c = COLUMN.matcher(body);
+                while (c.find()) {
+                    String type = c.group(1);
+                    String col = c.group(2);
+                    switch (type) {
+                        case "id": cols.put(col == null ? "id" : col, "id"); break;
+                        case "timestamps": case "timestampsTz": case "nullableTimestamps":
+                            cols.put("created_at", "timestamp");
+                            cols.put("updated_at", "timestamp");
+                            break;
+                        case "softDeletes": case "softDeletesTz": cols.put("deleted_at", "timestamp"); break;
+                        case "rememberToken": cols.put("remember_token", "string"); break;
+                        case "morphs": case "nullableMorphs":
+                            if (col != null) {
+                                cols.put(col + "_id", "bigint");
+                                cols.put(col + "_type", "string");
+                            }
+                            break;
+                        case "dropColumn": case "renameColumn": case "index": case "unique": case "primary": case "foreign":
+                        case "dropForeign": case "dropIndex": case "dropUnique": case "dropTimestamps": case "engine": case "charset":
+                        case "collation": case "comment": case "after":
+                            break;
+                        default:
+                            if (col != null) {
+                                cols.put(col, type);
+                            }
+                    }
+                }
+            }
+        }
+        return tables;
+    }
+
+    /** Names of the .env settings (never their values); .env.example when there is no .env. */
+    public List<String> envNames() {
+        String t = exists(".env") ? readFull(".env") : exists(".env.example") ? readFull(".env.example") : "";
+        List<String> out = new ArrayList<>();
+        Matcher m = Pattern.compile("(?m)^\\s*(?:export\\s+)?([A-Z][A-Z0-9_]*)\\s*=").matcher(t);
+        while (m.find()) {
+            out.add(m.group(1));
+        }
+        return out;
+    }
+
+    /**
+     * Laravel facts for the prompt: table columns (tables of the {@code focus} files first) and .env names,
+     * at most {@code maxChars}. "" for other projects.
+     */
+    public String laravelFacts(List<String> focus, boolean columns, boolean env, String routes, int maxChars) {
+        if (!laravel) {
+            return "";
+        }
+        StringBuilder b = new StringBuilder();
+        if (columns) {
+            Map<String, Map<String, String>> tables = tables();
+            if (!tables.isEmpty()) {
+                List<String> order = new ArrayList<>();
+                for (String f : focus) {
+                    if (f.startsWith("app/Models/")) {
+                        String tb = tableOf(read(f), baseName(f));
+                        if (tables.containsKey(tb) && !order.contains(tb)) {
+                            order.add(tb);
+                        }
+                    }
+                }
+                for (String tb : tables.keySet()) {
+                    if (!order.contains(tb)) {
+                        order.add(tb);
+                    }
+                }
+                b.append("DATABASE TABLES (from the migrations):\n");
+                for (String tb : order) {
+                    StringBuilder line = new StringBuilder(tb).append(": ");
+                    List<String> cols = new ArrayList<>();
+                    tables.get(tb).forEach((c, ty) -> cols.add(ty.isEmpty() || ty.equals("id") ? c : c + " " + ty));
+                    line.append(String.join(", ", cols)).append('\n');
+                    if (b.length() + line.length() > maxChars * 2 / 3) {
+                        b.append("... (").append(order.size() - order.indexOf(tb)).append(" more tables)\n");
+                        break;
+                    }
+                    b.append(line);
+                }
+                b.append('\n');
+            }
+        }
+        if (routes != null && !routes.isBlank()) {
+            String r = routes.strip();
+            int room = Math.max(0, maxChars - b.length() - 300);
+            if (r.length() > room) {
+                r = r.substring(0, room) + "\n... (more routes)";
+            }
+            b.append("ROUTES (php artisan route:list):\n").append(r).append("\n\n");
+        }
+        if (env) {
+            List<String> names = envNames();
+            if (!names.isEmpty()) {
+                b.append(".ENV SETTINGS (names only): ").append(String.join(", ", names)).append("\n");
+            }
+        }
+        String s = b.toString();
+        return s.length() > maxChars ? s.substring(0, maxChars) : s;
+    }
+
     // ------------------------------------------------------------------ packing
 
     /**

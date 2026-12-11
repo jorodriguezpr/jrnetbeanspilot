@@ -68,7 +68,11 @@ final class AgentChanges {
     /** One proposed change. */
     static final class Item {
         String path;              // editable for blocks without a path
-        final String newContent;  // "" for deletions
+        String newContent;        // "" for deletions
+        /** Non-null for an EDIT block (applied to the current file to get newContent). */
+        List<AgentProtocol.Edit> edits;
+        /** Set when the change cannot be applied (EDIT text not found...): never selectable. */
+        boolean broken;
         final String language;
         final boolean delete;
         String oldContent;        // null = the file does not exist (create)
@@ -85,6 +89,9 @@ final class AgentChanges {
         String action() {
             if (delete) {
                 return "delete";
+            }
+            if (edits != null) {
+                return broken ? "edit (failed)" : "edit";
             }
             if (path == null || path.isEmpty()) {
                 return "(no file)";
@@ -122,6 +129,14 @@ final class AgentChanges {
         List<Item> items = new ArrayList<>();
         for (FileChange c : reply.changes) {
             Item it = new Item(c.path, c.content, c.language, false);
+            if (c.isEdit()) {
+                it.edits = c.edits;
+                it.path = c.path == null ? "" : c.path;
+                it.oldContent = c.path != null && ctx.exists(c.path) ? ctx.readFull(c.path) : null;
+                computeEdit(it);
+                items.add(it);
+                continue;
+            }
             if (c.path != null) {
                 it.oldContent = ctx.exists(c.path) ? ctx.readFull(c.path) : null;
                 String w = AgentProtocol.partialWarning(it.oldContent, c.content);
@@ -149,6 +164,36 @@ final class AgentChanges {
             items.add(it);
         }
         return items;
+    }
+
+    /** EDIT item: newContent = its SEARCH/REPLACE pairs applied to the current file (or broken + reason). */
+    static void computeEdit(Item it) {
+        if (it.edits == null) {
+            return;
+        }
+        if (it.path == null || it.path.isEmpty()) {
+            it.broken = true;
+            it.selected = false;
+            it.note = "edit without a file path";
+            return;
+        }
+        if (it.oldContent == null) {
+            it.broken = true;
+            it.selected = false;
+            it.note = "edit for a file that does not exist";
+            return;
+        }
+        try {
+            it.newContent = AgentProtocol.applyEdits(it.oldContent, it.edits);
+            it.broken = false;
+            it.selected = !it.newContent.equals(it.oldContent.replace("\r\n", "\n"));
+            it.note = it.edits.size() + " edit" + (it.edits.size() == 1 ? "" : "s") + (it.selected ? "" : " - no change");
+        } catch (IllegalArgumentException e) {
+            it.broken = true;
+            it.selected = false;
+            it.newContent = it.oldContent;
+            it.note = "cannot apply: " + e.getMessage() + " (ask Copilot to resend the whole file)";
+        }
     }
 
     // ------------------------------------------------------------------ review dialog
@@ -275,7 +320,7 @@ final class AgentChanges {
         public void setValueAt(Object v, int r, int c) {
             Item it = items.get(r);
             if (c == 0) {
-                it.selected = Boolean.TRUE.equals(v) && it.path != null && !it.path.isEmpty();
+                it.selected = Boolean.TRUE.equals(v) && it.path != null && !it.path.isEmpty() && !it.broken;
             } else if (c == 2) {
                 String safe = AgentProtocol.safePath(String.valueOf(v));
                 it.path = safe == null ? "" : safe;

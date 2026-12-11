@@ -58,4 +58,22 @@ public final class Settings {
     public static String sendNeededFiles() { return prefs().get("sendNeededFiles", "ask"); }
     /** Most automatic "here are the files you asked for" rounds per request. */
     public static int maxNeedRounds() { return Math.max(0, prefs().getInt("maxNeedRounds", 3)); }
+    /** php executable for checks and artisan ("php" = from PATH). */
+    public static String phpExe() { return prefs().get("phpExe", "php"); }
+    /** Check the written files (php -l, Blade @if/@endif balance) after applying. */
+    public static boolean checkAfterApply() { return prefs().getBoolean("checkAfterApply", true); }
+    /** When the check finds problems: ask | always | never send them to Copilot to fix. */
+    public static String sendProblems() { return prefs().get("sendProblems", "ask"); }
+    /** Most automatic fix rounds after one apply. */
+    public static int maxFixRounds() { return Math.max(0, prefs().getInt("maxFixRounds", 2)); }
+    /** Save a git stash checkpoint (working tree untouched) before applying. */
+    public static boolean gitCheckpoint() { return prefs().getBoolean("gitCheckpoint", true); }
+    /** Laravel: send table columns (from the migrations) with the first question. */
+    public static boolean laravelColumns() { return prefs().getBoolean("laravelColumns", true); }
+    /** Laravel: send the .env setting names (never values). */
+    public static boolean laravelEnv() { return prefs().getBoolean("laravelEnv", true); }
+    /** Laravel: send php artisan route:list (runs the app's code to list the routes). */
+    public static boolean laravelRoutes() { return prefs().getBoolean("laravelRoutes", false); }
+    /** Save chats (NetBeans user folder) so they can be reopened. */
+    public static boolean saveChats() { return prefs().getBoolean("saveChats", true); }
 }
