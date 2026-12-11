@@ -28,7 +28,7 @@
 
   <groupId>net.microrepair</groupId>
   <artifactId>jrnetbeanspilot</artifactId>
-  <version>0.3.0</version>
+  <version>0.4.0</version>
   <packaging>nbm</packaging>
 
   <name>JR NetBeans Pilot</name>

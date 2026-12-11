@@ -47,9 +47,39 @@ public final class Settings {
     /** ask | always | never */
     public static String autoRestartCopilot() { return prefs().get("autoRestartCopilot", "ask"); }
 
+    // ---- where questions go
+    public static final String DEFAULT_JRBT_URL = "http://127.0.0.1:11435/v1";
+    public static final String DEFAULT_JRBT_MODEL = "glm-5.3-flash";
+    /** copilot = the Microsoft Copilot app; jrbtbrain = the jrbtbrain bridge (OpenAI-compatible, on this PC). */
+    public static String backend() { return "jrbtbrain".equals(prefs().get("backend", "copilot")) ? "jrbtbrain" : "copilot"; }
+    public static boolean useJrbt() { return "jrbtbrain".equals(backend()); }
+    public static void setBackend(String b) { prefs().put("backend", "jrbtbrain".equals(b) ? "jrbtbrain" : "copilot"); }
+    /** Name shown in the UI for the current backend. */
+    public static String backendName() { return useJrbt() ? "jrbtbrain" : "Copilot"; }
+    public static String jrbtUrl() { return prefs().get("jrbtUrl", DEFAULT_JRBT_URL); }
+    public static String jrbtModel() { return prefs().get("jrbtModel", DEFAULT_JRBT_MODEL); }
+    /** Project-file characters per question with jrbtbrain (no chat box limit; the phone link is the limit). */
+    public static int jrbtContextBudget() { return Math.max(2000, prefs().getInt("jrbtContextBudget", 40000)); }
+    /** Most characters of one jrbtbrain chat kept as history (older turns are dropped). */
+    public static int jrbtHistoryChars() { return Math.max(10000, prefs().getInt("jrbtHistoryChars", 150000)); }
+
+    // ---- privacy filter
+    /** jrbtbrain = filter what goes to jrbtbrain; always = also for the Copilot app; off. */
+    public static String privacyFilter() { return prefs().get("privacyFilter", "jrbtbrain"); }
+    public static boolean privacyActive() {
+        String m = privacyFilter();
+        return "always".equals(m) || ("jrbtbrain".equals(m) && useJrbt());
+    }
+    /** When private data is found: redact (send with placeholders) | ask (show what and confirm) | block (do not send). */
+    public static String privacyFound() { return prefs().get("privacyFound", "redact"); }
+    /** Extra private words/names, one per line (patients, clients, company names...). */
+    public static String privateWords() { return prefs().get("privateWords", ""); }
+
     // ---- Copilot Agent panel
     /** Most characters of project files sent with one question (Copilot's chat box has a limit). */
-    public static int contextBudget() { return Math.max(2000, prefs().getInt("contextBudget", 18000)); }
+    public static int contextBudget() {
+        return useJrbt() ? jrbtContextBudget() : Math.max(2000, prefs().getInt("contextBudget", 18000));
+    }
     /** How many related files are found (and pre-ticked) for the working file. */
     public static int maxRelatedFiles() { return Math.max(0, prefs().getInt("maxRelatedFiles", 8)); }
     /** Characters of the project file list sent with the first question (0 = none). */

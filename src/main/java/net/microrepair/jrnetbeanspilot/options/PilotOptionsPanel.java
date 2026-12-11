@@ -30,6 +30,7 @@ import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JSpinner;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SpinnerNumberModel;
 import net.microrepair.jrnetbeanspilot.Settings;
@@ -61,6 +62,14 @@ final class PilotOptionsPanel extends JPanel {
     private final JCheckBox laravelEnv = new JCheckBox("Laravel: send the .env setting names (never their values)");
     private final JCheckBox laravelRoutes = new JCheckBox("Laravel: send the routes (runs php artisan route:list, which starts your app)");
     private final JCheckBox saveChats = new JCheckBox("Save chats so they can be reopened (in the NetBeans user folder)");
+    // AI and privacy
+    private final JComboBox<String> backend = new JComboBox<>(new String[]{"copilot", "jrbtbrain"});
+    private final JTextField jrbtUrl = new JTextField(30);
+    private final JComboBox<String> jrbtModel = new JComboBox<>();
+    private final JSpinner jrbtBudget = new JSpinner(new SpinnerNumberModel(40000, 2000, 400000, 1000));
+    private final JComboBox<String> privacy = new JComboBox<>(new String[]{"jrbtbrain", "always", "off"});
+    private final JComboBox<String> privacyFound = new JComboBox<>(new String[]{"redact", "ask", "block"});
+    private final JTextArea privateWords = new JTextArea(3, 30);
 
     PilotOptionsPanel() {
         super(new GridBagLayout());
@@ -71,7 +80,27 @@ final class PilotOptionsPanel extends JPanel {
                 exe.setText(fc.getSelectedFile().getAbsolutePath());
             }
         });
+        jrbtModel.setEditable(true);
+        JButton loadModels = new JButton("Load models");
+        loadModels.addActionListener(e -> loadModels(loadModels));
         int y = 0;
+        JLabel aiHead = new JLabel("Where questions go");
+        aiHead.setFont(aiHead.getFont().deriveFont(java.awt.Font.BOLD));
+        full(y++, aiHead);
+        row(y++, "AI:", backend, new JLabel("copilot = the Copilot app; jrbtbrain = the jrbtbrain bridge (phone gateway)"));
+        row(y++, "jrbtbrain address:", jrbtUrl, new JLabel("the bridge's OpenAI-compatible endpoint"));
+        row(y++, "jrbtbrain model:", jrbtModel, loadModels);
+        row(y++, "jrbtbrain: project files per question:", jrbtBudget, new JLabel("characters (no chat box limit)"));
+        row(y++, "Privacy filter:", privacy, new JLabel("jrbtbrain = only for jrbtbrain, always = also for the Copilot app"));
+        row(y++, "When private data is found:", privacyFound, new JLabel("redact = send placeholders, ask = confirm first, block = don't send"));
+        privateWords.setLineWrap(false);
+        privateWords.setToolTipText("One per line: patient, client or company names and other words that must never be sent."
+                + " Per project also: .jrpilot/private-words.txt");
+        row(y++, "Private words (one per line):", new javax.swing.JScrollPane(privateWords),
+                new JLabel("<html>names, ids... always replaced;<br>per project: .jrpilot/private-words.txt</html>"));
+        JLabel copHead = new JLabel("Copilot app");
+        copHead.setFont(copHead.getFont().deriveFont(java.awt.Font.BOLD));
+        full(y++, copHead);
         row(y++, "Copilot app (copilotapp.exe):", exe, browse);
         row(y++, "Answer timeout (seconds):", timeout, null);
         row(y++, "Instruction added to code questions:", instruction, null);
@@ -130,7 +159,53 @@ final class PilotOptionsPanel extends JPanel {
         add(comp, c);
     }
 
+    /** Fill the model list from the bridge's /v1/models (in the background). */
+    private void loadModels(JButton b) {
+        String url = jrbtUrl.getText().trim();
+        Object current = jrbtModel.getEditor().getItem();
+        b.setEnabled(false);
+        org.openide.util.RequestProcessor.getDefault().post(() -> {
+            String err = null;
+            java.util.List<String> models = java.util.List.of();
+            try {
+                models = net.microrepair.jrnetbeanspilot.JrbtClient.models(url);
+            } catch (Exception ex) {
+                err = ex.getMessage();
+            }
+            java.util.List<String> m = models;
+            String e = err;
+            javax.swing.SwingUtilities.invokeLater(() -> {
+                b.setEnabled(true);
+                if (e != null) {
+                    javax.swing.JOptionPane.showMessageDialog(this, e, "jrbtbrain", javax.swing.JOptionPane.WARNING_MESSAGE);
+                    return;
+                }
+                jrbtModel.removeAllItems();
+                for (String s : m) {
+                    jrbtModel.addItem(s);
+                }
+                jrbtModel.setSelectedItem(current != null && m.contains(String.valueOf(current)) ? current
+                        : (m.isEmpty() ? current : m.get(0)));
+            });
+        });
+    }
+
+    private String modelText() {
+        Object o = jrbtModel.getEditor().getItem();
+        String s = o == null ? "" : String.valueOf(o).trim();
+        return s.isEmpty() ? Settings.DEFAULT_JRBT_MODEL : s;
+    }
+
     void load() {
+        backend.setSelectedItem(Settings.backend());
+        jrbtUrl.setText(Settings.jrbtUrl());
+        jrbtModel.removeAllItems();
+        jrbtModel.addItem(Settings.jrbtModel());
+        jrbtModel.setSelectedItem(Settings.jrbtModel());
+        jrbtBudget.setValue(Settings.jrbtContextBudget());
+        privacy.setSelectedItem(Settings.privacyFilter());
+        privacyFound.setSelectedItem(Settings.privacyFound());
+        privateWords.setText(Settings.privateWords());
         exe.setText(Settings.copilotExe());
         timeout.setValue(Settings.timeoutSeconds());
         instruction.setText(Settings.codeInstruction());
@@ -157,6 +232,13 @@ final class PilotOptionsPanel extends JPanel {
 
     void store() {
         Preferences p = NbPreferences.forModule(Settings.class);
+        p.put("backend", (String) backend.getSelectedItem());
+        p.put("jrbtUrl", jrbtUrl.getText().trim().isEmpty() ? Settings.DEFAULT_JRBT_URL : jrbtUrl.getText().trim());
+        p.put("jrbtModel", modelText());
+        p.putInt("jrbtContextBudget", (Integer) jrbtBudget.getValue());
+        p.put("privacyFilter", (String) privacy.getSelectedItem());
+        p.put("privacyFound", (String) privacyFound.getSelectedItem());
+        p.put("privateWords", privateWords.getText());
         p.put("copilotExe", exe.getText().trim().isEmpty() ? Settings.DEFAULT_EXE : exe.getText().trim());
         p.putInt("timeoutSeconds", (Integer) timeout.getValue());
         p.put("codeInstruction", instruction.getText());
@@ -182,7 +264,14 @@ final class PilotOptionsPanel extends JPanel {
     }
 
     boolean changed() {
-        return !exe.getText().trim().equals(Settings.copilotExe())
+        return !Settings.backend().equals(backend.getSelectedItem())
+                || !jrbtUrl.getText().trim().equals(Settings.jrbtUrl())
+                || !modelText().equals(Settings.jrbtModel())
+                || !jrbtBudget.getValue().equals(Settings.jrbtContextBudget())
+                || !Settings.privacyFilter().equals(privacy.getSelectedItem())
+                || !Settings.privacyFound().equals(privacyFound.getSelectedItem())
+                || !privateWords.getText().equals(Settings.privateWords())
+                || !exe.getText().trim().equals(Settings.copilotExe())
                 || !timeout.getValue().equals(Settings.timeoutSeconds())
                 || !instruction.getText().equals(Settings.codeInstruction())
                 || !Settings.insertMode().equals(insertMode.getSelectedItem())

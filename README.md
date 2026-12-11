@@ -10,6 +10,8 @@ A NetBeans plugin that sends your question to the **Microsoft Copilot app for Wi
 
 The **Copilot Agent** window turns the chat into a coding agent. It sends the file you're editing together with its related files (for Laravel: views, controllers, models, routes...), reads the complete files Copilot answers with, and writes them into your project after you review a diff. It also sends Copilot the files it asks for, and one click undoes everything it wrote.
 
+Questions can also go to the **jrbtbrain** bridge instead of the Copilot app, with a **privacy filter** that sends only code: data files are left out, and personal data, PHI and secrets are replaced by placeholders that are put back on your PC.
+
 It's the NetBeans companion of [JR Copilot Code](https://github.com/jorodriguezpr/jrcopilotcode) (VS Code) and uses the same bridge. It works with both Copilot screens: the work (Microsoft 365) one and the consumer one for personal accounts.
 
 ## Requirements
@@ -91,12 +93,38 @@ More:
 - **New chat.** Starts a new chat in the Copilot app. The next question sends the project files again.
 - **Size limit.** Copilot's chat box has a size limit. Questions are kept under 18,000 characters of project files by default; a 22,700-character question was tested and worked. Files that don't fit are only named, and Copilot can ask for them.
 
+## jrbtbrain instead of the Copilot app
+
+The Copilot app has limits: a chat box size, one screen to drive, and accounts or networks where it isn't allowed. Questions can go to [jrbtbrain](https://github.com/jorodriguezpr/jrbtbrain) instead: its bridge runs on this PC and passes them through your phone to Ollama Cloud (or Claude, OpenAI, Gemini).
+
+1. Start the jrbtbrain bridge (`start-bridge.cmd`) and the gateway on the phone.
+2. In the Copilot Agent window choose **AI: jrbtbrain**, or set it in Tools → Options → Miscellaneous → Copilot App (address `http://127.0.0.1:11435/v1`, **Load models**, pick one).
+3. Ask as usual. Everything else (review, edits, plans, checks, undo) works the same. **Tools → Copilot App → Check the connection** tests the bridge and the model.
+
+## Privacy filter: only code goes out
+
+Turned on for jrbtbrain by default; it can also be on for the Copilot app (Options → Privacy filter: `jrbtbrain`, `always` or `off`). The label next to the AI list shows whether it's on.
+
+- **Data files are left out**, even when the AI asks for them: `.env`, CSV/Excel, SQL dumps (migrations still go), logs, SQLite, PDFs, X12/HL7 files, keys and certificates, and everything under `storage/`, `logs/`, `backups/`, `dumps/`.
+- **Private values become placeholders** such as `__EMAIL_1__` or `__PHI_3__`: e-mail addresses, phone numbers, SSNs, card numbers, Medicare ids, public IP addresses, API keys, tokens, private keys, passwords, and the values of personal/health fields (`date_of_birth`, `mrn`, `patient_id`, `member_id`, `subscriber_id`, `npi`, `diagnosis`, `first_name`, `last_name`, FHIR `given`/`family`, `address`, `city`, `phone`...). Validation rules, labels and column definitions stay as they are.
+- **Your private words**: patient, client or company names, in Options (one per line) and per project in `.jrpilot/private-words.txt`.
+- **The real values come back on this PC.** The placeholders in the answer are replaced before you review it, so the files written keep the real values. The real values are never sent.
+- **When something is found:** `redact` sends it with placeholders and adds a note to the chat saying what was replaced (counts, never the values); `ask` asks you first; `block` doesn't send it. Window → Output → Copilot App shows exactly what was sent.
+
+The filter works by patterns: it lowers the risk but is not a guarantee. A name in free text is only caught when it is in your private words, so keep real patient data out of code and use made-up data in tests and seeders.
+
 ## Settings
 
 **Tools → Options → Miscellaneous → Copilot App**
 
 | Setting | Default |
 |---|---|
+| AI | `copilot` (the Copilot app) or `jrbtbrain` |
+| jrbtbrain address / model | `http://127.0.0.1:11435/v1` / `glm-5.3-flash` |
+| jrbtbrain: project files per question | 40,000 characters |
+| Privacy filter | `jrbtbrain` (only for jrbtbrain), `always` or `off` |
+| When private data is found | `redact`, `ask` or `block` |
+| Private words | (empty; per project also `.jrpilot/private-words.txt`) |
 | Path to `copilotapp.exe` | `C:\Program Files (x86)\Microsoft\Copilot\Application\copilotapp.exe` |
 | Answer timeout | 180 s |
 | Instruction added to code questions | "Answer with the complete code in a single fenced code block." |

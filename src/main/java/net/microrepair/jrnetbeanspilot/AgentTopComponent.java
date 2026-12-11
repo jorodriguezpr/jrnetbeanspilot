@@ -161,6 +161,9 @@ public final class AgentTopComponent extends TopComponent {
     private final JButton send = new JButton("Send");
     private final JButton cancel = new JButton("Cancel");
     private final JButton newChat = new JButton("New chat");
+    private final javax.swing.JComboBox<String> backend = new javax.swing.JComboBox<>(new String[]{"Copilot app", "jrbtbrain"});
+    private final JLabel privacyLabel = new JLabel();
+    private String activeBackend = Settings.backend();
     private final PropertyChangeListener editorListener = e -> {
         String p = e.getPropertyName();
         if (EditorRegistry.FOCUS_GAINED_PROPERTY.equals(p) || EditorRegistry.LAST_FOCUSED_REMOVED_PROPERTY.equals(p)) {
@@ -191,6 +194,16 @@ public final class AgentTopComponent extends TopComponent {
         modes.add(agentMode);
         modes.add(Box.createHorizontalStrut(10));
         modes.add(planFirst);
+        modes.add(Box.createHorizontalStrut(14));
+        modes.add(new JLabel("AI: "));
+        backend.setSelectedIndex(Settings.useJrbt() ? 1 : 0);
+        backend.setToolTipText("Copilot app = the Microsoft Copilot app on this PC; jrbtbrain = the jrbtbrain bridge "
+                + "(Ollama Cloud and other models through your phone), see Tools > Options");
+        backend.addActionListener(e -> switchBackend());
+        modes.add(backend);
+        modes.add(Box.createHorizontalStrut(8));
+        modes.add(privacyLabel);
+        updatePrivacyLabel();
         top.add(modes, BorderLayout.SOUTH);
         add(top, BorderLayout.NORTH);
 
@@ -245,19 +258,64 @@ public final class AgentTopComponent extends TopComponent {
         return i;
     }
 
+    /** The AI chosen in the combo: saved, and the next question starts a new chat (the other AI knows nothing yet). */
+    private void switchBackend() {
+        String b = backend.getSelectedIndex() == 1 ? "jrbtbrain" : "copilot";
+        if (b.equals(activeBackend)) {
+            return;
+        }
+        if (running || Pilot.isBusy()) {
+            backend.setSelectedIndex("jrbtbrain".equals(activeBackend) ? 1 : 0);
+            Pilot.status("Wait until the question is answered before switching the AI.");
+            return;
+        }
+        activeBackend = b;
+        Settings.setBackend(b);
+        Pilot.resetConversation();
+        newChatPending = true;
+        chatRoot = null;
+        sentHashes.clear();
+        updatePrivacyLabel();
+        transcript.add(note("Now asking " + (Settings.useJrbt() ? "jrbtbrain (" + Settings.jrbtModel() + ")" : "the Copilot app")
+                + ". The next question starts a new chat and sends the project files again."
+                + (Settings.privacyActive() ? " Privacy filter on: only code goes out; personal data and secrets are replaced"
+                        + " by placeholders and put back in the answer on this PC." : "")));
+        scrollToEnd();
+    }
+
+    private void updatePrivacyLabel() {
+        boolean on = Settings.privacyActive();
+        privacyLabel.setText(on ? "<html><small><b>Privacy filter on</b></small></html>" : "<html><small>Privacy filter off</small></html>");
+        privacyLabel.setForeground(on ? new Color(0x2e, 0x7d, 0x32) : UIManager.getColor("Label.disabledForeground"));
+        privacyLabel.setToolTipText(on
+                ? "Only code is sent: data files (CSV, SQL dumps, logs, .env, storage...) are left out and e-mails, phones, SSNs,"
+                        + " card numbers, Medicare ids, keys/passwords, patient fields and your private words are replaced by"
+                        + " placeholders, put back in the answer on this PC. Tools > Options > Miscellaneous > Copilot App."
+                : "Questions are sent as they are. Turn the filter on in Tools > Options > Miscellaneous > Copilot App.");
+    }
+
     @Override
     protected void componentOpened() {
         EditorRegistry.addPropertyChangeListener(editorListener);
+        Pilot.privacyListener = summary -> SwingUtilities.invokeLater(() -> {
+            transcript.add(note("Privacy filter: " + summary + ". Placeholders are put back in the answer on this PC."));
+            scrollToEnd();
+        });
         refreshContext(false);
     }
 
     @Override
     protected void componentClosed() {
         EditorRegistry.removePropertyChangeListener(editorListener);
+        Pilot.privacyListener = null;
     }
 
     @Override
     protected void componentActivated() {
+        if (!running && !Pilot.isBusy()) {
+            backend.setSelectedIndex(Settings.useJrbt() ? 1 : 0); // may have changed in Tools > Options
+        }
+        updatePrivacyLabel();
         input.requestFocusInWindow();
     }
 
@@ -710,7 +768,7 @@ public final class AgentTopComponent extends TopComponent {
             chatFile = null;
             chatTitle = "";
             transcript.removeAll();
-            transcript.add(note("New chat started in the Copilot app. The next question sends the project files again."));
+            transcript.add(note("New chat started" + (Settings.useJrbt() ? " with jrbtbrain" : " in the Copilot app") + ". The next question sends the project files again."));
             scrollToEnd();
         });
     }
@@ -1169,7 +1227,7 @@ public final class AgentTopComponent extends TopComponent {
 
     private CardResult copilotCard(Reply reply, Turn turn) {
         CardResult res = new CardResult();
-        JPanel p = card(new Color(0x7a, 0x4f, 0xd6), "Copilot");
+        JPanel p = card(new Color(0x7a, 0x4f, 0xd6), Settings.backendName());
         res.panel = p;
         if (!reply.explanation.isBlank()) {
             p.add(textArea(reply.explanation, false));

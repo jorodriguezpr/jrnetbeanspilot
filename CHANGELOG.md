@@ -6,6 +6,20 @@
 
 # Changelog
 
+## 0.4.0 - 2026-12-11
+
+Questions can now go to **jrbtbrain** instead of the Copilot app, and a **privacy filter** keeps personal data out.
+
+- **AI: Copilot app or jrbtbrain.** Choose it in the Copilot Agent window (the **AI** list next to Plan first) or in Tools → Options. jrbtbrain is reached at its OpenAI-compatible address on this PC (default `http://127.0.0.1:11435/v1`) with the model you pick (**Load models** lists what the bridge offers). Answers stream in; Cancel stops them. The plugin keeps the chat history itself, because the bridge doesn't (older turns are dropped past 150,000 characters, the first question with the project stays). Without the chat box limit, 40,000 characters of project files go per question by default. The quick actions (Ctrl+Alt+Shift+C/E) use the same choice, and **Check the connection** tests the bridge and the model.
+- **Privacy filter: only code goes out.** On for jrbtbrain by default (or for both, or off):
+  - Files that hold data are left out, even when Copilot asks for them: `.env`, CSV/Excel, SQL dumps (migrations still go), logs, SQLite, PDFs, X12/HL7 files, keys and certificates, and anything under `storage/`, `logs/`, `backups/`, `dumps/`. Code in folders like `app/Data/` still goes.
+  - Private values are replaced by placeholders such as `__EMAIL_1__`: e-mail addresses, phone numbers, SSNs, card numbers (Luhn-checked), Medicare ids, public IP addresses, API keys, tokens, private keys, passwords in code and URLs, and the values of personal/health fields (`date_of_birth`, `mrn`, `patient_id`, `member_id`, `subscriber_id`, `npi`, `diagnosis`, `first_name`, `last_name`, FHIR `given`/`family`, `address`, `city`, `phone`...). Validation rules, labels, column definitions, `{{ old(...) }}`, class names and messages are left alone.
+  - Your own private words (patient, client or company names) in Options, and per project in `.jrpilot/private-words.txt`.
+  - The placeholders in the answer are put back on this PC before review, so the files written keep the real values. The real values are never sent.
+  - When something is found: **redact** (send with placeholders, a note in the chat says what was replaced), **ask** (confirm first) or **block** (don't send). The Output window shows exactly what was sent.
+  - It's pattern based and lowers the risk; it is not a guarantee. A name in free text is only caught when it's in your private words.
+- Tested on four real Laravel projects for false positives, and with a local server that answers like the bridge.
+
 ## 0.3.0 - 2026-12-11
 
 The Copilot Agent window does more of what Copilot can't do by itself.

@@ -57,9 +57,22 @@ public final class Bridge {
     public static final class Handle {
         private volatile Process process;
         private volatile boolean cancelled;
+        private volatile Runnable onCancel;
+
+        /** Something else to stop on cancel (the jrbtbrain HTTP stream); runs at once when already cancelled. */
+        public void onCancel(Runnable r) {
+            onCancel = r;
+            if (cancelled && r != null) {
+                r.run();
+            }
+        }
 
         public void cancel() {
             cancelled = true;
+            Runnable r = onCancel;
+            if (r != null) {
+                r.run();
+            }
             Process p = process;
             if (p != null) {
                 p.descendants().forEach(ProcessHandle::destroyForcibly);

@@ -147,8 +147,14 @@ public final class Pilot {
     }
 
     public static void newChat() {
+        if (Settings.useJrbt()) {
+            resetConversation();
+            status("jrbtbrain: new chat started.");
+            return;
+        }
         RP.post(() -> withProgress("Starting a new chat", h -> {
             if (ensureReady(h)) {
+                resetConversation();
                 Bridge.run("newchat", List.of(), Settings.copilotExe(), null, h.bridge);
                 status("Copilot App: new chat started.");
             }
@@ -163,6 +169,20 @@ public final class Pilot {
     }
 
     public static void checkStatus() {
+        if (Settings.useJrbt()) {
+            RP.post(() -> withProgress("Checking jrbtbrain", h -> {
+                List<String> models = JrbtClient.models(Settings.jrbtUrl());
+                boolean has = models.contains(Settings.jrbtModel());
+                String msg = "The jrbtbrain bridge answers at " + JrbtClient.v1(Settings.jrbtUrl()) + ".\nModels: "
+                        + (models.isEmpty() ? "(none listed)" : String.join(", ", models))
+                        + (has ? "\nThe chosen model " + Settings.jrbtModel() + " is available - ready."
+                                : "\nThe chosen model " + Settings.jrbtModel() + " is NOT in the list: pick one in Tools > Options.")
+                        + "\nPrivacy filter: " + (Settings.privacyActive() ? "on (" + Settings.privacyFound() + ")" : "OFF");
+                DialogDisplayer.getDefault().notify(new NotifyDescriptor.Message(msg,
+                        has ? NotifyDescriptor.INFORMATION_MESSAGE : NotifyDescriptor.WARNING_MESSAGE));
+            }));
+            return;
+        }
         RP.post(() -> withProgress("Checking Copilot", h -> {
             Map<String, Object> st = Bridge.run("status", List.of(), Settings.copilotExe(), null, h.bridge);
             boolean running = Boolean.TRUE.equals(st.get("running"));
@@ -197,32 +217,134 @@ public final class Pilot {
         });
     }
 
-    /** One question through the bridge (Copilot must be ready). */
+    /** Placeholders of the current chat (real values stay on this PC). */
+    private static final PrivacyGuard.Vault VAULT = new PrivacyGuard.Vault();
+    private static volatile JrbtClient jrbt;
+    /** Set by the agent window: the last privacy summary, shown in its transcript. */
+    static volatile java.util.function.Consumer<String> privacyListener;
+
+    private static synchronized JrbtClient jrbt() {
+        if (jrbt == null) {
+            jrbt = new JrbtClient(Settings.jrbtHistoryChars());
+        }
+        return jrbt;
+    }
+
+    /** Forget the jrbtbrain history and the placeholders (a new chat). */
+    static void resetConversation() {
+        jrbt().reset();
+        VAULT.clear();
+    }
+
+    /** One question to the chosen AI (Copilot must be ready when it is the Copilot app). */
     private static Answer bridgeAsk(String prompt, boolean newChat, Progress h) throws Exception {
-        Path promptFile = Files.createTempFile("jrnetbeanspilot-", ".txt");
+        boolean useJrbt = Settings.useJrbt();
+        if (newChat) {
+            resetConversation();
+        }
+        String sent = prompt;
+        boolean guarded = Settings.privacyActive();
+        if (guarded) {
+            sent = guard(prompt);
+            if (sent == null) {
+                throw new Bridge.BridgeException("CANCELLED", "Cancelled.");
+            }
+        }
+        log("\n=== " + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")) + " question to "
+                + (useJrbt ? "jrbtbrain (" + Settings.jrbtModel() + ")" : "the Copilot app") + " ("
+                + sent.length() + " chars" + (guarded ? ", privacy filter on" : "") + ") ===\n" + sent);
+        String text;
+        List<Block> blocks;
+        double secs;
+        long t0 = System.currentTimeMillis();
+        if (useJrbt) {
+            text = jrbt().ask(Settings.jrbtUrl(), Settings.jrbtModel(), sent, Settings.timeoutSeconds(), h::progress, h.bridge)
+                    .replace("\r\n", "\n");
+            blocks = CodeText.extractFencedBlocks(text);
+            secs = (System.currentTimeMillis() - t0) / 1000.0;
+        } else {
+            Path promptFile = Files.createTempFile("jrnetbeanspilot-", ".txt");
+            try {
+                Files.writeString(promptFile, sent, StandardCharsets.UTF_8);
+                List<String> args = new ArrayList<>(List.of("-PromptFile", promptFile.toString(),
+                        "-TimeoutSec", String.valueOf(Settings.timeoutSeconds())));
+                if (newChat) {
+                    args.add("-NewChat");
+                }
+                Map<String, Object> res = Bridge.run("ask", args, Settings.copilotExe(), h::progress, h.bridge);
+                text = res.get("text") == null ? "" : String.valueOf(res.get("text")).replace("\r\n", "\n");
+                blocks = CodeText.normaliseBlocks(res.get("blocks"));
+                if (blocks.isEmpty()) {
+                    blocks = CodeText.extractFencedBlocks(text);
+                }
+                Object ms = res.get("elapsedMs");
+                secs = ms instanceof Double ? (Double) ms / 1000 : 0.0;
+            } finally {
+                Files.deleteIfExists(promptFile);
+            }
+        }
+        log(String.format("=== answer (%.1f s, %d code block(s)) ===%n%s", secs, blocks.size(), text));
+        if (VAULT.size() > 0) {
+            // put the real values back locally, so the files written keep them
+            text = PrivacyGuard.restore(text, VAULT);
+            List<Block> real = new ArrayList<>();
+            for (Block b : blocks) {
+                real.add(new Block(b.language, PrivacyGuard.restore(b.code, VAULT)));
+            }
+            blocks = real;
+        }
+        Answer a = new Answer(text, blocks);
+        lastAnswer = a;
+        return a;
+    }
+
+    /**
+     * The prompt without data files and private values; null when the user cancels or the settings block
+     * sending. Not on the EDT (may show a dialog).
+     */
+    private static String guard(String prompt) {
+        List<String> words = new ArrayList<>(List.of(Settings.privateWords().split("\\R")));
+        words.addAll(projectPrivateWords());
+        PrivacyGuard.Result r = PrivacyGuard.scrub(prompt, VAULT, words);
+        if (!r.changed()) {
+            return prompt;
+        }
+        String summary = r.summary();
+        log("Privacy filter: " + summary);
+        String mode = Settings.privacyFound();
+        if ("block".equals(mode) && !r.found.isEmpty()) {
+            DialogDisplayer.getDefault().notify(new NotifyDescriptor.Message(
+                    "Not sent: the question holds private data (" + summary + ").\n"
+                    + "Change the privacy setting in Tools > Options > Miscellaneous > Copilot App to send it with placeholders.",
+                    NotifyDescriptor.WARNING_MESSAGE));
+            return null;
+        }
+        if ("ask".equals(mode)) {
+            NotifyDescriptor nd = new NotifyDescriptor.Confirmation("The privacy filter " + summary
+                    + ".\nThe placeholders are put back in the answer on this PC.\n\nSend the filtered question?",
+                    "Privacy filter", NotifyDescriptor.OK_CANCEL_OPTION, NotifyDescriptor.WARNING_MESSAGE);
+            if (DialogDisplayer.getDefault().notify(nd) != NotifyDescriptor.OK_OPTION) {
+                return null;
+            }
+        }
+        java.util.function.Consumer<String> l = privacyListener;
+        if (l != null) {
+            l.accept(summary);
+        }
+        return r.found.isEmpty() ? r.text : PrivacyGuard.placeholderNote() + "\n\n" + r.text;
+    }
+
+    /** .jrpilot/private-words.txt of the editor's project (one word or name per line). */
+    private static List<String> projectPrivateWords() {
         try {
-            Files.writeString(promptFile, prompt, StandardCharsets.UTF_8);
-            log("\n=== " + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")) + " question ("
-                    + prompt.length() + " chars) ===\n" + prompt);
-            List<String> args = new ArrayList<>(List.of("-PromptFile", promptFile.toString(),
-                    "-TimeoutSec", String.valueOf(Settings.timeoutSeconds())));
-            if (newChat) {
-                args.add("-NewChat");
+            java.io.File f = AgentTopComponent.editorFile();
+            if (f == null) {
+                return List.of();
             }
-            Map<String, Object> res = Bridge.run("ask", args, Settings.copilotExe(), h::progress, h.bridge);
-            String text = res.get("text") == null ? "" : String.valueOf(res.get("text")).replace("\r\n", "\n");
-            List<Block> blocks = CodeText.normaliseBlocks(res.get("blocks"));
-            if (blocks.isEmpty()) {
-                blocks = CodeText.extractFencedBlocks(text);
-            }
-            Answer a = new Answer(text, blocks);
-            lastAnswer = a;
-            Object ms = res.get("elapsedMs");
-            log(String.format("=== answer (%.1f s, %d code block(s)) ===%n%s",
-                    ms instanceof Double ? (Double) ms / 1000 : 0.0, blocks.size(), text));
-            return a;
-        } finally {
-            Files.deleteIfExists(promptFile);
+            Path p = AgentTopComponent.projectRoot(f).resolve(".jrpilot").resolve("private-words.txt");
+            return Files.isRegularFile(p) ? Files.readAllLines(p, StandardCharsets.UTF_8) : List.of();
+        } catch (Exception e) {
+            return List.of();
         }
     }
 
@@ -267,10 +389,16 @@ public final class Pilot {
 
     /** Start a new Copilot chat (for the agent panel); {@code onEnd} runs on the EDT. */
     static void newChatForAgent(Runnable onEnd) {
+        if (Settings.useJrbt()) {
+            resetConversation();
+            SwingUtilities.invokeLater(onEnd);
+            return;
+        }
         RP.post(() -> {
             try {
                 withProgress("Starting a new chat", h -> {
                     if (ensureReady(h)) {
+                        resetConversation();
                         Bridge.run("newchat", List.of(), Settings.copilotExe(), null, h.bridge);
                         status("Copilot App: new chat started.");
                     }
@@ -283,6 +411,9 @@ public final class Pilot {
 
     /** Make sure Copilot runs with accessibility; may ask to (re)start it. False = user cancelled. */
     private static boolean ensureReady(Progress h) throws Bridge.BridgeException {
+        if (Settings.useJrbt()) {
+            return true; // an HTTP endpoint: a clear error comes back when the bridge is not running
+        }
         Map<String, Object> st = Bridge.run("status", List.of(), Settings.copilotExe(), null, h.bridge);
         boolean running = Boolean.TRUE.equals(st.get("running"));
         if (running && Boolean.TRUE.equals(st.get("accessible"))) {
@@ -316,7 +447,7 @@ public final class Pilot {
         private boolean finished;
 
         Progress(String title) {
-            handle = ProgressHandle.createHandle("Copilot App: " + title, () -> {
+            handle = ProgressHandle.createHandle((Settings.useJrbt() ? "jrbtbrain: " : "Copilot App: ") + title, () -> {
                 bridge.cancel();
                 return true;
             });
@@ -356,7 +487,7 @@ public final class Pilot {
             if (!"CANCELLED".equals(e.code)) {
                 log("ERROR " + e.code + ": " + e.getMessage());
                 DialogDisplayer.getDefault().notifyLater(new NotifyDescriptor.Message(
-                        "Copilot App: " + e.getMessage() + "\n\n(" + e.code + " - details in Window > Output > Copilot App)",
+                        (Settings.useJrbt() ? "jrbtbrain: " : "Copilot App: ") + e.getMessage() + "\n\n(" + e.code + " - details in Window > Output > Copilot App)",
                         NotifyDescriptor.ERROR_MESSAGE));
             } else {
                 log("Cancelled.");
