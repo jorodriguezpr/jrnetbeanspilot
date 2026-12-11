@@ -8,6 +8,8 @@
 
 A NetBeans plugin that sends your question to the **Microsoft Copilot app for Windows** and puts the code from the answer into the file you are editing: at the cursor, or in place of the selected code.
 
+The **Copilot Agent** window turns the chat into a coding agent. It sends the file you're editing together with its related files (for Laravel: views, controllers, models, routes...), reads the complete files Copilot answers with, and writes them into your project after you review a diff. It also sends Copilot the files it asks for, and one click undoes everything it wrote.
+
 It's the NetBeans companion of [JR Copilot Code](https://github.com/jorodriguezpr/jrcopilotcode) (VS Code) and uses the same bridge. It works with both Copilot screens: the work (Microsoft 365) one and the consumer one for personal accounts.
 
 ## Requirements
@@ -40,6 +42,33 @@ It's the NetBeans companion of [JR Copilot Code](https://github.com/jorodriguezp
 
 The first time, the plugin offers to restart the Copilot app with accessibility on (`--force-renderer-accessibility`), because without it Copilot's chat can't be read. Your chats are kept.
 
+## Copilot Agent window
+
+**Window → Copilot Agent** (or **Ctrl+Alt+Shift+A**, or Tools → Copilot App → Copilot Agent) opens a chat with Copilot that knows your project. Copilot can only chat, so the plugin does the rest: it collects the files, applies Copilot's answer to your project, and fetches the files Copilot asks for.
+
+1. **Context.** Open the file you're working on. The window shows it plus its related files, which all go along with your question. Use **Files...** to untick some or add others.
+
+   | Laravel file you're editing | Related files sent with it |
+   |---|---|
+   | View (`resources/views/...blade.php`) | controllers that render it, views that extend or include it, its layout, components and partials, the models those controllers use, routes that show it |
+   | Controller | the views it renders, the models and form requests it uses, the routes that point to it |
+   | Model | controllers that use it, its migration, factory and policy |
+   | `routes/*.php` | the controllers and views in it |
+
+   Other projects: files pulled in with relative `require`/`include` (PHP) or `import` (JavaScript/TypeScript), and classes found through composer's PSR-4 map. The first question of a chat also carries a short list of the project's files, so Copilot knows where things are. Later questions in the same chat send only new or changed files.
+2. **Ask.** Type your request, for example *improve this layout and make the menu responsive*. With **Agent** ticked, Copilot is told to answer with the complete content of every file it creates or changes, each one starting with its path (`// FILE: app/Http/Controllers/HomeController.php`).
+3. **Review.** **Review and apply** lists the files Copilot wants to create, update or delete, with a side-by-side diff. Updates that look partial (a "rest of the code unchanged" comment, or much shorter than the current file) and deletions start unticked. Nothing is written until you press **Apply selected**.
+4. **Undo.** After applying, **Undo these changes** puts every file back and removes the files it created.
+
+More:
+
+- **Files Copilot asks for.** When Copilot writes `NEED FILE: path`, the plugin sends that file, either when you click the button or automatically (see Options), up to 3 rounds per question.
+- **Commands.** Commands Copilot suggests (`RUN: php artisan migrate`) are shown with a Copy button. The plugin never runs them.
+- **Single code blocks.** Every block also has **Insert at cursor**, **Copy** and **Open**.
+- **Safe paths.** Files are only written inside the project folder.
+- **New chat.** Starts a new chat in the Copilot app. The next question sends the project files again.
+- **Size limit.** Copilot's chat box has a size limit. Questions are kept under 18,000 characters of project files by default; a 22,700-character question was tested and worked. Files that don't fit are only named, and Copilot can ask for them.
+
 ## Settings
 
 **Tools → Options → Miscellaneous → Copilot App**
@@ -54,6 +83,11 @@ The first time, the plugin offers to restart the Copilot app with accessibility 
 | Copilot closed or not readable | `ask`, `always` or `never` restart it |
 | Send the selected code | on |
 | New Copilot chat for every question | off |
+| Copilot Agent: project files per question | 18,000 characters |
+| Copilot Agent: related files found and ticked | 8 |
+| Copilot Agent: project file list | 1,500 characters |
+| Copilot Agent: when Copilot asks for files | `ask` (a Send button), `always` or `never` |
+| Copilot Agent: most file-request rounds per question | 3 |
 
 ## How it works
 

@@ -46,6 +46,12 @@ final class PilotOptionsPanel extends JPanel {
     private final JComboBox<String> insertMode = new JComboBox<>(new String[]{"auto", "clipboard"});
     private final JComboBox<String> multiple = new JComboBox<>(new String[]{"pick", "all", "first"});
     private final JComboBox<String> restart = new JComboBox<>(new String[]{"ask", "always", "never"});
+    // Copilot Agent window
+    private final JSpinner budget = new JSpinner(new SpinnerNumberModel(18000, 2000, 200000, 1000));
+    private final JSpinner maxRelated = new JSpinner(new SpinnerNumberModel(8, 0, 50, 1));
+    private final JSpinner treeChars = new JSpinner(new SpinnerNumberModel(1500, 0, 20000, 250));
+    private final JComboBox<String> sendNeeded = new JComboBox<>(new String[]{"ask", "always", "never"});
+    private final JSpinner needRounds = new JSpinner(new SpinnerNumberModel(3, 0, 10, 1));
 
     PilotOptionsPanel() {
         super(new GridBagLayout());
@@ -65,6 +71,14 @@ final class PilotOptionsPanel extends JPanel {
         row(y++, "Copilot closed / not readable:", restart, new JLabel("ask, always or never restart it with accessibility on"));
         full(y++, includeSel);
         full(y++, newChat);
+        JLabel agentHead = new JLabel("Copilot Agent window (Window > Copilot Agent)");
+        agentHead.setFont(agentHead.getFont().deriveFont(java.awt.Font.BOLD));
+        full(y++, agentHead);
+        row(y++, "Project files per question (characters):", budget, new JLabel("Copilot's chat box has a size limit"));
+        row(y++, "Related files found and ticked:", maxRelated, null);
+        row(y++, "Project file list (characters, 0 = none):", treeChars, new JLabel("sent with the first question of a chat"));
+        row(y++, "When Copilot asks for files:", sendNeeded, new JLabel("ask = a Send button, always = send them at once"));
+        row(y++, "Most file-request rounds per question:", needRounds, null);
         GridBagConstraints filler = new GridBagConstraints();
         filler.gridy = y;
         filler.weighty = 1;
@@ -107,6 +121,11 @@ final class PilotOptionsPanel extends JPanel {
         restart.setSelectedItem(Settings.autoRestartCopilot());
         includeSel.setSelected(Settings.includeSelection());
         newChat.setSelected(Settings.newChatEachQuestion());
+        budget.setValue(Settings.contextBudget());
+        maxRelated.setValue(Settings.maxRelatedFiles());
+        treeChars.setValue(Settings.treeChars());
+        sendNeeded.setSelectedItem(Settings.sendNeededFiles());
+        needRounds.setValue(Settings.maxNeedRounds());
     }
 
     void store() {
@@ -119,6 +138,11 @@ final class PilotOptionsPanel extends JPanel {
         p.put("autoRestartCopilot", (String) restart.getSelectedItem());
         p.putBoolean("includeSelection", includeSel.isSelected());
         p.putBoolean("newChatEachQuestion", newChat.isSelected());
+        p.putInt("contextBudget", (Integer) budget.getValue());
+        p.putInt("maxRelatedFiles", (Integer) maxRelated.getValue());
+        p.putInt("treeChars", (Integer) treeChars.getValue());
+        p.put("sendNeededFiles", (String) sendNeeded.getSelectedItem());
+        p.putInt("maxNeedRounds", (Integer) needRounds.getValue());
     }
 
     boolean changed() {
@@ -129,6 +153,11 @@ final class PilotOptionsPanel extends JPanel {
                 || !Settings.multipleBlocks().equals(multiple.getSelectedItem())
                 || !Settings.autoRestartCopilot().equals(restart.getSelectedItem())
                 || includeSel.isSelected() != Settings.includeSelection()
-                || newChat.isSelected() != Settings.newChatEachQuestion();
+                || newChat.isSelected() != Settings.newChatEachQuestion()
+                || !budget.getValue().equals(Settings.contextBudget())
+                || !maxRelated.getValue().equals(Settings.maxRelatedFiles())
+                || !treeChars.getValue().equals(Settings.treeChars())
+                || !Settings.sendNeededFiles().equals(sendNeeded.getSelectedItem())
+                || !needRounds.getValue().equals(Settings.maxNeedRounds());
     }
 }

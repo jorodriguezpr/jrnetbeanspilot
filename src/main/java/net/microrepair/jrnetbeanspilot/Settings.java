@@ -46,4 +46,16 @@ public final class Settings {
     public static String multipleBlocks() { return prefs().get("multipleBlocks", "pick"); }
     /** ask | always | never */
     public static String autoRestartCopilot() { return prefs().get("autoRestartCopilot", "ask"); }
+
+    // ---- Copilot Agent panel
+    /** Most characters of project files sent with one question (Copilot's chat box has a limit). */
+    public static int contextBudget() { return Math.max(2000, prefs().getInt("contextBudget", 18000)); }
+    /** How many related files are found (and pre-ticked) for the working file. */
+    public static int maxRelatedFiles() { return Math.max(0, prefs().getInt("maxRelatedFiles", 8)); }
+    /** Characters of the project file list sent with the first question (0 = none). */
+    public static int treeChars() { return Math.max(0, prefs().getInt("treeChars", 1500)); }
+    /** When Copilot asks for files (NEED FILE): ask | always | never send them. */
+    public static String sendNeededFiles() { return prefs().get("sendNeededFiles", "ask"); }
+    /** Most automatic "here are the files you asked for" rounds per request. */
+    public static int maxNeedRounds() { return Math.max(0, prefs().getInt("maxNeedRounds", 3)); }
 }

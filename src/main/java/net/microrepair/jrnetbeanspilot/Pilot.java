@@ -78,6 +78,7 @@ public final class Pilot {
     private static final RequestProcessor RP = new RequestProcessor("jrnetbeanspilot", 1);
     private static final AtomicBoolean BUSY = new AtomicBoolean();
     private static volatile Answer lastAnswer;
+    private static volatile Progress running;
     private static String lastQuestion = "";
 
     private Pilot() {
@@ -181,39 +182,101 @@ public final class Pilot {
             if (!ensureReady(h)) {
                 return;
             }
-            Path promptFile = Files.createTempFile("jrnetbeanspilot-", ".txt");
+            Answer a = bridgeAsk(prompt, Settings.newChatEachQuestion(), h);
+            h.finish();
+            SwingUtilities.invokeLater(() -> {
+                if (!withCode) {
+                    showAnswer();
+                    return;
+                }
+                Block b = chooseBlock(a);
+                if (b != null) {
+                    insert(t, b);
+                }
+            });
+        });
+    }
+
+    /** One question through the bridge (Copilot must be ready). */
+    private static Answer bridgeAsk(String prompt, boolean newChat, Progress h) throws Exception {
+        Path promptFile = Files.createTempFile("jrnetbeanspilot-", ".txt");
+        try {
+            Files.writeString(promptFile, prompt, StandardCharsets.UTF_8);
+            log("\n=== " + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")) + " question ("
+                    + prompt.length() + " chars) ===\n" + prompt);
+            List<String> args = new ArrayList<>(List.of("-PromptFile", promptFile.toString(),
+                    "-TimeoutSec", String.valueOf(Settings.timeoutSeconds())));
+            if (newChat) {
+                args.add("-NewChat");
+            }
+            Map<String, Object> res = Bridge.run("ask", args, Settings.copilotExe(), h::progress, h.bridge);
+            String text = res.get("text") == null ? "" : String.valueOf(res.get("text")).replace("\r\n", "\n");
+            List<Block> blocks = CodeText.normaliseBlocks(res.get("blocks"));
+            if (blocks.isEmpty()) {
+                blocks = CodeText.extractFencedBlocks(text);
+            }
+            Answer a = new Answer(text, blocks);
+            lastAnswer = a;
+            Object ms = res.get("elapsedMs");
+            log(String.format("=== answer (%.1f s, %d code block(s)) ===%n%s",
+                    ms instanceof Double ? (Double) ms / 1000 : 0.0, blocks.size(), text));
+            return a;
+        } finally {
+            Files.deleteIfExists(promptFile);
+        }
+    }
+
+    /**
+     * Ask for the agent panel: progress bar with Cancel, errors as dialogs. {@code onAnswer} and
+     * {@code onEnd} (always, also after errors) run on the EDT. False when another question is running.
+     */
+    static boolean askForAgent(String title, String prompt, boolean newChat, java.util.function.Consumer<Answer> onAnswer,
+            Runnable onEnd) {
+        if (BUSY.get()) {
+            status("Copilot App: a question is already running.");
+            return false;
+        }
+        RP.post(() -> {
             try {
-                Files.writeString(promptFile, prompt, StandardCharsets.UTF_8);
-                log("\n=== " + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")) + " question ===\n" + prompt);
-                List<String> args = new ArrayList<>(List.of("-PromptFile", promptFile.toString(),
-                        "-TimeoutSec", String.valueOf(Settings.timeoutSeconds())));
-                if (Settings.newChatEachQuestion()) {
-                    args.add("-NewChat");
-                }
-                Map<String, Object> res = Bridge.run("ask", args, Settings.copilotExe(), h::progress, h.bridge);
-                String text = res.get("text") == null ? "" : String.valueOf(res.get("text")).replace("\r\n", "\n");
-                List<Block> blocks = CodeText.normaliseBlocks(res.get("blocks"));
-                if (blocks.isEmpty()) {
-                    blocks = CodeText.extractFencedBlocks(text);
-                }
-                Answer a = new Answer(text, blocks);
-                lastAnswer = a;
-                Object ms = res.get("elapsedMs");
-                log(String.format("=== answer (%.1f s, %d code block(s)) ===%n%s",
-                        ms instanceof Double ? (Double) ms / 1000 : 0.0, blocks.size(), text));
-                h.finish();
-                SwingUtilities.invokeLater(() -> {
-                    if (!withCode) {
-                        showAnswer();
+                withProgress(title, h -> {
+                    if (!ensureReady(h)) {
                         return;
                     }
-                    Block b = chooseBlock(a);
-                    if (b != null) {
-                        insert(t, b);
+                    Answer a = bridgeAsk(prompt, newChat, h);
+                    h.finish();
+                    SwingUtilities.invokeLater(() -> onAnswer.accept(a));
+                });
+            } finally {
+                SwingUtilities.invokeLater(onEnd);
+            }
+        });
+        return true;
+    }
+
+    /** Cancel the running question (if any). */
+    static void cancelRunning() {
+        Progress p = running;
+        if (p != null) {
+            p.bridge.cancel();
+        }
+    }
+
+    static boolean isBusy() {
+        return BUSY.get();
+    }
+
+    /** Start a new Copilot chat (for the agent panel); {@code onEnd} runs on the EDT. */
+    static void newChatForAgent(Runnable onEnd) {
+        RP.post(() -> {
+            try {
+                withProgress("Starting a new chat", h -> {
+                    if (ensureReady(h)) {
+                        Bridge.run("newchat", List.of(), Settings.copilotExe(), null, h.bridge);
+                        status("Copilot App: new chat started.");
                     }
                 });
             } finally {
-                Files.deleteIfExists(promptFile);
+                SwingUtilities.invokeLater(onEnd);
             }
         });
     }
@@ -284,6 +347,7 @@ public final class Pilot {
             return;
         }
         Progress h = new Progress(title);
+        running = h;
         try {
             h.handle.start();
             h.handle.switchToIndeterminate();
@@ -303,6 +367,7 @@ public final class Pilot {
                     NotifyDescriptor.ERROR_MESSAGE));
         } finally {
             h.finish();
+            running = null;
             BUSY.set(false);
         }
     }
