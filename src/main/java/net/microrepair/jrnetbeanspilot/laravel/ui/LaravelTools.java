@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -48,6 +49,7 @@ import net.microrepair.jrnetbeanspilot.laravel.Json;
 import net.microrepair.jrnetbeanspilot.laravel.LaravelLog;
 import net.microrepair.jrnetbeanspilot.laravel.ProjectInfo;
 import net.microrepair.jrnetbeanspilot.laravel.TestRunner;
+import net.microrepair.jrnetbeanspilot.laravel.builder.BuilderServer;
 import net.microrepair.jrnetbeanspilot.laravel.expert.Change;
 import net.microrepair.jrnetbeanspilot.laravel.expert.DbSchema;
 import net.microrepair.jrnetbeanspilot.laravel.expert.ErrorFixer;
@@ -695,5 +697,85 @@ public final class LaravelTools {
                 ui(() -> host.running(false));
             }
         });
+    }
+    // ---------------------------------------------------------------- the visual builder
+
+    private static final Map<Path, BuilderServer> BUILDERS = new ConcurrentHashMap<>();
+
+    /**
+     * 0.6.0: the Visual Builder, a drag-and-drop page builder in the browser (on 127.0.0.1 only). It makes Blade pages,
+     * a controller with validation and the routes without AI; Copilot (when on) only helps with what the rules cannot
+     * do from words. Built files come back here for review.
+     */
+    public void visualBuilder() {
+        Path root = laravelRoot();
+        if (root == null) {
+            return;
+        }
+        String rel = host.editorRel(root);
+        Matcher m = Pattern.compile("^resources/builder/([a-z0-9\\-]+)\\.json$").matcher(rel);
+        String open = m.find() ? m.group(1) : "";
+        RP.post(() -> {
+            try {
+                BuilderServer s = BUILDERS.computeIfAbsent(root, r -> new BuilderServer(r, builderHost()));
+                s.start();
+                String url = s.url(open);
+                ui(() -> host.note("Visual Builder for " + root.getFileName() + " is open in your browser. If it did not "
+                        + "open, paste this address in the browser (only this computer can use it): " + url));
+                browse(url);
+            } catch (IOException | RuntimeException ex) {
+                ui(() -> host.note("Visual Builder: " + ex.getMessage()));
+            }
+        });
+    }
+
+
+    private static void browse(String url) {
+        try {
+            if (java.awt.Desktop.isDesktopSupported() && java.awt.Desktop.getDesktop().isSupported(
+                    java.awt.Desktop.Action.BROWSE)) {
+                java.awt.Desktop.getDesktop().browse(java.net.URI.create(url));
+                return;
+            }
+        } catch (IOException | RuntimeException ex) {
+            // the IDE's way below
+        }
+        try {
+            org.openide.awt.HtmlBrowser.URLDisplayer.getDefault().showURLExternal(new java.net.URL(url));
+        } catch (java.net.MalformedURLException ex) {
+            // the note has the address
+        }
+    }
+
+    private BuilderServer.Host builderHost() {
+        return new BuilderServer.Host() {
+            @Override
+            public LaravelExpert.Ai ai() {
+                return host.copilot() ? host.expertAi() : null;
+            }
+
+            @Override
+            public void review(Path root, String message, List<String> notes, List<Change> changes) {
+                ui(() -> {
+                    host.user("Visual Builder: build the page");
+                    host.result(root, "Visual Builder (no AI)", message, notes, changes, List.of());
+                });
+            }
+
+            @Override
+            public void written(Path root, String message, ChangeJournal.Turn turn) {
+                ui(() -> host.written(root, "Visual Builder (live)", message, List.of(), turn, List.of()));
+            }
+
+            @Override
+            public String php() {
+                return host.php();
+            }
+
+            @Override
+            public Path schemaCache() {
+                return LaravelEditor.schemaCache();
+            }
+        };
     }
 }

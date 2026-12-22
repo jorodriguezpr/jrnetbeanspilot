@@ -112,6 +112,16 @@ public final class LaravelMenu {
         }
     }
 
+    @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.VisualBuilder")
+    @ActionRegistration(displayName = "Visual Builder (Drag and Drop Pages)...")
+    @ActionReference(path = "Menu/Tools/Laravel Tools", position = 290)
+    public static final class VisualBuilder implements ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            tools().visualBuilder();
+        }
+    }
+
     @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.FromTable")
     @ActionRegistration(displayName = "Generate from a Database Table...")
     @ActionReference(path = "Menu/Tools/Laravel Tools", position = 300)

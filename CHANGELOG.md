@@ -6,6 +6,34 @@
 
 # Changelog
 
+## 0.6.0 - 2026-12-22
+
+The Visual Builder: drag-and-drop Laravel pages, without AI.
+
+- **Tools → Laravel Tools → Visual Builder (Drag and Drop Pages)...** opens the builder in the browser, on 127.0.0.1 only, with a random key in its address.
+- **About 30 parts**: fields, choices (options typed or taken from a model), forms, cards, columns, tabs, headings, paragraphs, message boxes, tables with rows from a model, buttons and links.
+- **The Blade view, live**: the Code tab shows the view and the controller as you build. **Live** writes the view on every change, with Undo afterwards.
+- **Build page**: these files go to the window's review:
+  - the view, inside the project's layout and with its CSS (Tailwind, Bootstrap 5 or none);
+  - a controller with validation rules from the parts;
+  - the routes;
+  - the design (`resources/builder/<name>.json`);
+  - for "save in a new table", a migration and a model.
+
+  Views and controllers the builder did not make are never replaced.
+- **From a table**: a form from a database table or from the migrations.
+- **Describe it**: rules make a page, a module or a modal from a list of fields, with line items ("an invoices module with number, date, lines (product, quantity integer, price decimal)"). Rules also make simple changes ("add city; remove fax; make email required; rename title to Subject; two columns"). Copilot, when it is on, is asked only for what the rules can't do.
+- **Modules**: a list with search, filters, sorting and paging, plus add, show, change and delete pages, one resource controller and `Route::resource`.
+- **Modals**: a Blade component with a native dialog and its form; it reopens after validation errors.
+- **Line items**: master-detail rows people add and remove. They are saved as a list in one column, or in their own table with a line model; the table, model and `hasMany` relation are made for you.
+- **Open a Blade view...**: reads an existing page, including one written by hand, into parts. What the rules can't read stays as Blade code. The layout, other sections, CSS, record values and the page's own variables are kept, and only that view is written again, after the review.
+- **Livewire** (Made with): pages, modules and modals as Livewire 3 (or 2) components.
+  - A module is one component with live search, filters, sortable columns, paging, and add / change in a dialog.
+  - Values are kept in one `$form` array, so no field name clashes with Livewire's own names.
+  - Empty texts are saved as null.
+- **JSON API**: an API-only design, or "Also a JSON API" for a module. It makes an API controller, resource, requests, `Route::apiResource`, a feature test and an OpenAPI 3 file (`docs/openapi/<name>.yaml`).
+- **Blade code** part, and field names are now unique within each form instead of across the whole page.
+
 ## 0.5.0 - 2026-12-22
 
 The Laravel tools of JR NetBeans AI Brain, without AI, and Copilot as the only AI.

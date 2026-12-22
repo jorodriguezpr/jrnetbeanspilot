@@ -114,6 +114,44 @@ More:
 
 In Agent mode, a request a template covers (CRUD, field, relationship, list, policy, factory, tests) is made by the template first, without asking Copilot. To turn that off, untick "Laravel templates first" in Options.
 
+## Visual Builder (drag and drop)
+
+**Tools → Laravel Tools → Visual Builder (Drag and Drop Pages)...** opens a page builder in your browser, for the Laravel project of the file in the editor. Only this computer can use it: it runs on 127.0.0.1, and its address has a random key.
+
+- **Drag parts onto the page**:
+  - fields: text, email, password, number, phone, web address, date, time, date and time, text area, notes, file upload, color, hidden;
+  - choices: dropdown (options typed or taken from a model), multi-select, radio buttons, checkboxes, checkbox, switch;
+  - layout: form, card or section, 2 or 3 columns, tabs, divider;
+  - content: heading, paragraph, message box, table (rows from a model, with pages), submit button, button or link.
+- **Change a part**: click it, then use the **Part** tab (label, name, required, placeholder, help, default value, options, more Laravel rules). Double-click a label to rename it on the page.
+- **Shortcuts**: Undo and Redo, Del removes, Ctrl+D copies, Alt+Up/Down moves.
+- **Code tab**: shows the Blade view and the controller as you build.
+- **Start from a table**: **From a table...** lays out a form from the columns of a database table, or of your migrations.
+- **Describe it**: type "a livewire module for suppliers with name, email and a json api", "a products api with name, price decimal", "an invoices module with number, issued date, status (draft, paid), lines (product, quantity integer, price decimal)", "a modal to add a supplier with name, email", "a customer form with name, email, phone, birth date, notes", or a change such as "add city; make email required; two columns". Rules do this without AI. Copilot (when it is on) is asked only for what the rules can't do, such as tabs or sections described in words. Its answer is a design you check on the page, and Undo puts the page back.
+- **Build page** makes these files and sends them to the window's review, where you look at each change before Apply:
+  - the Blade view, inside your layout and with your CSS (Tailwind, Bootstrap 5 or none);
+  - a controller that shows the page and validates each form;
+  - the routes;
+  - the design, as `resources/builder/<name>.json`.
+
+  The form can save with an existing model, or in a new table (a migration and a model are made). It can also only validate, leaving the saving code to you.
+- **Live**: writes the Blade view on every change, so you can refresh the page in your running app. When you turn it off, the window offers Undo.
+- **Three kinds** (Page tab → Kind):
+  - **Page**: one page with forms.
+  - **Module**: a list page with search, filters, sorting and paging, plus pages to add, show and change a record, and Delete. It uses one resource controller and `Route::resource`. Choose the list's columns, search fields and filters in the Page tab.
+  - **Modal**: a Blade component with a dialog and its form. Put `<x-name />` in any page; it reopens by itself when the form has errors.
+- **Made with** (Page tab): **Blade and a controller**, or **Livewire** (pages, modules and modals that update without page reloads). The Livewire output follows the project's version, 3 or 2.
+  - A Livewire module is one component with live search, filters, sortable columns, paging, and add and change in a dialog, plus delete.
+  - A Livewire page or module gets a page that shows it (`Route::view`). A Livewire modal is used with `<livewire:name />`.
+- **A JSON API** (Kind), or **Also a JSON API** for a module: an API controller, JSON resource, form requests, `Route::apiResource` in routes/api.php and a feature test, plus an OpenAPI 3 description in `docs/openapi/<name>.yaml` for Swagger UI or Postman.
+- **Line items** (layout part): rows people add and remove, each row with simple fields (master-detail, such as an invoice and its lines). The lines can be saved as a list in one column, or in a table of their own: give them a line model (for example `InvoiceLine`) and the builder makes its table, its model and the `hasMany` relation.
+- **Blade code** part: Blade written as it is, for anything the parts don't cover.
+- **Open a Blade view...**: reads a page of the project, including pages written by hand. Its forms, fields, labels, headings, cards and columns become parts. Anything else (tables, loops, components, `@if` blocks) stays as Blade code parts, word for word.
+  - The page's layout, title, other sections and pushes, its CSS framework, its record values (`old('name', $customer->name)`) and its own variables (`@foreach ($categories as ...)`) are all kept.
+  - **Build page** writes only that view, back to the same file, after you review the diff.
+
+The builder never replaces a view or controller it did not make. Open a design again with **Open...**, or by running the builder while its JSON is open in the editor.
+
 ## Copilot on or off
 
 **Tools → Options → Miscellaneous → Copilot App → Use Copilot** (on by default). While it is off:
