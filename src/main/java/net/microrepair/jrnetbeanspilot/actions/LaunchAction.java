@@ -20,7 +20,6 @@
 package net.microrepair.jrnetbeanspilot.actions;
 
 import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import net.microrepair.jrnetbeanspilot.Pilot;
 import org.openide.awt.ActionID;
 import org.openide.awt.ActionReference;
@@ -28,14 +27,18 @@ import org.openide.awt.ActionReferences;
 import org.openide.awt.ActionRegistration;
 
 @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.actions.LaunchAction")
-@ActionRegistration(displayName = "Restart Copilot with Accessibility")
+@ActionRegistration(displayName = "Restart Copilot with Accessibility", lazy = false)
 @ActionReferences({
     @ActionReference(path = "Menu/Tools/Copilot App", position = 500)
 })
-public final class LaunchAction implements ActionListener {
+public final class LaunchAction extends CopilotAction {
+
+    public LaunchAction() {
+        super("Restart Copilot with Accessibility");
+    }
 
     @Override
-    public void actionPerformed(ActionEvent e) {
+    protected void run(ActionEvent e) {
         Pilot.launch();
     }
 }

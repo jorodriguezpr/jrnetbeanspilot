@@ -63,11 +63,13 @@ final class PilotOptionsPanel extends JPanel {
     private final JCheckBox laravelRoutes = new JCheckBox("Laravel: send the routes (runs php artisan route:list, which starts your app)");
     private final JCheckBox saveChats = new JCheckBox("Save chats so they can be reopened (in the NetBeans user folder)");
     // AI and privacy
-    private final JComboBox<String> backend = new JComboBox<>(new String[]{"copilot", "jrbtbrain"});
-    private final JTextField jrbtUrl = new JTextField(30);
-    private final JComboBox<String> jrbtModel = new JComboBox<>();
-    private final JSpinner jrbtBudget = new JSpinner(new SpinnerNumberModel(40000, 2000, 400000, 1000));
-    private final JComboBox<String> privacy = new JComboBox<>(new String[]{"jrbtbrain", "always", "off"});
+    private final javax.swing.JCheckBox useCopilot = new javax.swing.JCheckBox("Use Copilot (the Microsoft Copilot app on "
+            + "this PC answers questions and helps the Laravel tools)");
+    private final javax.swing.JCheckBox laravelEditor = new javax.swing.JCheckBox("Laravel names in the editor: complete "
+            + "route, view, config, translation and column names, Ctrl+click opens them");
+    private final javax.swing.JCheckBox templatesFirst = new javax.swing.JCheckBox("Laravel templates first in Agent "
+            + "mode: make what a template covers (CRUD, field, relationship...) without asking Copilot");
+    private final JComboBox<String> privacy = new JComboBox<>(new String[]{"on", "off"});
     private final JComboBox<String> privacyFound = new JComboBox<>(new String[]{"redact", "ask", "block"});
     private final JTextArea privateWords = new JTextArea(3, 30);
 
@@ -80,18 +82,18 @@ final class PilotOptionsPanel extends JPanel {
                 exe.setText(fc.getSelectedFile().getAbsolutePath());
             }
         });
-        jrbtModel.setEditable(true);
-        JButton loadModels = new JButton("Load models");
-        loadModels.addActionListener(e -> loadModels(loadModels));
         int y = 0;
-        JLabel aiHead = new JLabel("Where questions go");
+        JLabel aiHead = new JLabel("Copilot");
         aiHead.setFont(aiHead.getFont().deriveFont(java.awt.Font.BOLD));
         full(y++, aiHead);
-        row(y++, "AI:", backend, new JLabel("copilot = the Copilot app; jrbtbrain = the jrbtbrain bridge (phone gateway)"));
-        row(y++, "jrbtbrain address:", jrbtUrl, new JLabel("the bridge's OpenAI-compatible endpoint"));
-        row(y++, "jrbtbrain model:", jrbtModel, loadModels);
-        row(y++, "jrbtbrain: project files per question:", jrbtBudget, new JLabel("characters (no chat box limit)"));
-        row(y++, "Privacy filter:", privacy, new JLabel("jrbtbrain = only for jrbtbrain, always = also for the Copilot app"));
+        useCopilot.setFont(useCopilot.getFont().deriveFont(java.awt.Font.BOLD));
+        useCopilot.setToolTipText("<html>Off: the Copilot menus and editor actions are hidden and nothing is sent to Copilot."
+                + "<br>The Laravel tools (experts, generators, docs, tests, editor names) work without it.<br>For other "
+                + "AI providers (Ollama, Claude, OpenAI, Gemini, local models) use JRNetbeansAIBrain.</html>");
+        full(y++, useCopilot);
+        full(y++, laravelEditor);
+        full(y++, templatesFirst);
+        row(y++, "Privacy filter:", privacy, new JLabel("on = only code goes to Copilot (data files left out, private values replaced)"));
         row(y++, "When private data is found:", privacyFound, new JLabel("redact = send placeholders, ask = confirm first, block = don't send"));
         privateWords.setLineWrap(false);
         privateWords.setToolTipText("One per line: patient, client or company names and other words that must never be sent."
@@ -159,50 +161,10 @@ final class PilotOptionsPanel extends JPanel {
         add(comp, c);
     }
 
-    /** Fill the model list from the bridge's /v1/models (in the background). */
-    private void loadModels(JButton b) {
-        String url = jrbtUrl.getText().trim();
-        Object current = jrbtModel.getEditor().getItem();
-        b.setEnabled(false);
-        org.openide.util.RequestProcessor.getDefault().post(() -> {
-            String err = null;
-            java.util.List<String> models = java.util.List.of();
-            try {
-                models = net.microrepair.jrnetbeanspilot.JrbtClient.models(url);
-            } catch (Exception ex) {
-                err = ex.getMessage();
-            }
-            java.util.List<String> m = models;
-            String e = err;
-            javax.swing.SwingUtilities.invokeLater(() -> {
-                b.setEnabled(true);
-                if (e != null) {
-                    javax.swing.JOptionPane.showMessageDialog(this, e, "jrbtbrain", javax.swing.JOptionPane.WARNING_MESSAGE);
-                    return;
-                }
-                jrbtModel.removeAllItems();
-                for (String s : m) {
-                    jrbtModel.addItem(s);
-                }
-                jrbtModel.setSelectedItem(current != null && m.contains(String.valueOf(current)) ? current
-                        : (m.isEmpty() ? current : m.get(0)));
-            });
-        });
-    }
-
-    private String modelText() {
-        Object o = jrbtModel.getEditor().getItem();
-        String s = o == null ? "" : String.valueOf(o).trim();
-        return s.isEmpty() ? Settings.DEFAULT_JRBT_MODEL : s;
-    }
-
     void load() {
-        backend.setSelectedItem(Settings.backend());
-        jrbtUrl.setText(Settings.jrbtUrl());
-        jrbtModel.removeAllItems();
-        jrbtModel.addItem(Settings.jrbtModel());
-        jrbtModel.setSelectedItem(Settings.jrbtModel());
-        jrbtBudget.setValue(Settings.jrbtContextBudget());
+        useCopilot.setSelected(Settings.copilotEnabled());
+        laravelEditor.setSelected(Settings.laravelEditor());
+        templatesFirst.setSelected(Settings.templatesFirst());
         privacy.setSelectedItem(Settings.privacyFilter());
         privacyFound.setSelectedItem(Settings.privacyFound());
         privateWords.setText(Settings.privateWords());
@@ -232,10 +194,13 @@ final class PilotOptionsPanel extends JPanel {
 
     void store() {
         Preferences p = NbPreferences.forModule(Settings.class);
-        p.put("backend", (String) backend.getSelectedItem());
-        p.put("jrbtUrl", jrbtUrl.getText().trim().isEmpty() ? Settings.DEFAULT_JRBT_URL : jrbtUrl.getText().trim());
-        p.put("jrbtModel", modelText());
-        p.putInt("jrbtContextBudget", (Integer) jrbtBudget.getValue());
+        boolean was = Settings.copilotEnabled();
+        p.putBoolean("copilotEnabled", useCopilot.isSelected());
+        p.putBoolean("laravelEditor", laravelEditor.isSelected());
+        p.putBoolean("templatesFirst", templatesFirst.isSelected());
+        if (was != useCopilot.isSelected()) {
+            javax.swing.SwingUtilities.invokeLater(net.microrepair.jrnetbeanspilot.AgentTopComponent::copilotSwitched);
+        }
         p.put("privacyFilter", (String) privacy.getSelectedItem());
         p.put("privacyFound", (String) privacyFound.getSelectedItem());
         p.put("privateWords", privateWords.getText());
@@ -264,10 +229,9 @@ final class PilotOptionsPanel extends JPanel {
     }
 
     boolean changed() {
-        return !Settings.backend().equals(backend.getSelectedItem())
-                || !jrbtUrl.getText().trim().equals(Settings.jrbtUrl())
-                || !modelText().equals(Settings.jrbtModel())
-                || !jrbtBudget.getValue().equals(Settings.jrbtContextBudget())
+        return useCopilot.isSelected() != Settings.copilotEnabled()
+                || laravelEditor.isSelected() != Settings.laravelEditor()
+                || templatesFirst.isSelected() != Settings.templatesFirst()
                 || !Settings.privacyFilter().equals(privacy.getSelectedItem())
                 || !Settings.privacyFound().equals(privacyFound.getSelectedItem())
                 || !privateWords.getText().equals(Settings.privateWords())

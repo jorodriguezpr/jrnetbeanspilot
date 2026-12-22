@@ -23,7 +23,6 @@ import java.awt.BorderLayout;
 import java.awt.Toolkit;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.JLabel;
@@ -46,17 +45,21 @@ import org.openide.util.RequestProcessor;
  * clipboard when it looks like one), the files it names, php -l of the file and the cursor line.
  */
 @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.actions.AgentFixAction")
-@ActionRegistration(displayName = "Fix with Copilot...")
+@ActionRegistration(displayName = "Fix with Copilot...", lazy = false)
 @ActionReferences({
     @ActionReference(path = "Editors/Popup/Copilot Agent", position = 50),
     @ActionReference(path = "Menu/Tools/Copilot App", position = 55)
 })
-public final class AgentFixAction implements ActionListener {
+public final class AgentFixAction extends CopilotAction {
+
+    public AgentFixAction() {
+        super("Fix with Copilot...");
+    }
 
     private static final RequestProcessor RP = new RequestProcessor("jrnetbeanspilot-fix", 1);
 
     @Override
-    public void actionPerformed(ActionEvent e) {
+    protected void run(ActionEvent e) {
         String clip = "";
         try {
             Object c = Toolkit.getDefaultToolkit().getSystemClipboard().getData(DataFlavor.stringFlavor);

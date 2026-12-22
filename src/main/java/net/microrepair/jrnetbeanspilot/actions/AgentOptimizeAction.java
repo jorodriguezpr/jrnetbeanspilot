@@ -20,7 +20,6 @@
 package net.microrepair.jrnetbeanspilot.actions;
 
 import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import java.util.List;
 import net.microrepair.jrnetbeanspilot.AgentTopComponent;
 import org.openide.awt.ActionID;
@@ -29,12 +28,16 @@ import org.openide.awt.ActionRegistration;
 
 /** Editor right-click > Copilot Agent > Optimize (the selection, or the whole file). */
 @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.actions.AgentOptimizeAction")
-@ActionRegistration(displayName = "Optimize")
+@ActionRegistration(displayName = "Optimize", lazy = false)
 @ActionReference(path = "Editors/Popup/Copilot Agent", position = 400)
-public final class AgentOptimizeAction implements ActionListener {
+public final class AgentOptimizeAction extends CopilotAction {
+
+    public AgentOptimizeAction() {
+        super("Optimize");
+    }
 
     @Override
-    public void actionPerformed(ActionEvent e) {
+    protected void run(ActionEvent e) {
         AgentTopComponent.quick("Improve the selected code (or, without a selection, the file I am working on): readability, performance and Laravel best practices, without changing what it does. Explain what you changed.", true, List.of());
     }
 }

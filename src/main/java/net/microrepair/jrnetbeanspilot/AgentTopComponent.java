@@ -161,9 +161,10 @@ public final class AgentTopComponent extends TopComponent {
     private final JButton send = new JButton("Send");
     private final JButton cancel = new JButton("Cancel");
     private final JButton newChat = new JButton("New chat");
-    private final javax.swing.JComboBox<String> backend = new javax.swing.JComboBox<>(new String[]{"Copilot app", "jrbtbrain"});
     private final JLabel privacyLabel = new JLabel();
-    private String activeBackend = Settings.backend();
+    /** 0.5.0: the Laravel tools (no AI; Copilot helps when it is on). */
+    private final net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools laravel =
+            new net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools(new Host());
     private final PropertyChangeListener editorListener = e -> {
         String p = e.getPropertyName();
         if (EditorRegistry.FOCUS_GAINED_PROPERTY.equals(p) || EditorRegistry.LAST_FOCUSED_REMOVED_PROPERTY.equals(p)) {
@@ -195,13 +196,6 @@ public final class AgentTopComponent extends TopComponent {
         modes.add(Box.createHorizontalStrut(10));
         modes.add(planFirst);
         modes.add(Box.createHorizontalStrut(14));
-        modes.add(new JLabel("AI: "));
-        backend.setSelectedIndex(Settings.useJrbt() ? 1 : 0);
-        backend.setToolTipText("Copilot app = the Microsoft Copilot app on this PC; jrbtbrain = the jrbtbrain bridge "
-                + "(Ollama Cloud and other models through your phone), see Tools > Options");
-        backend.addActionListener(e -> switchBackend());
-        modes.add(backend);
-        modes.add(Box.createHorizontalStrut(8));
         modes.add(privacyLabel);
         updatePrivacyLabel();
         top.add(modes, BorderLayout.SOUTH);
@@ -225,7 +219,10 @@ public final class AgentTopComponent extends TopComponent {
             }
         });
         send.addActionListener(e -> sendInput());
-        cancel.addActionListener(e -> Pilot.cancelRunning());
+        cancel.addActionListener(e -> {
+            Pilot.cancelRunning();
+            laravel.cancel();
+        });
         cancel.setEnabled(false);
         newChat.setToolTipText("Start a new chat in the Copilot app (the project files are sent again)");
         newChat.addActionListener(e -> startNewChat());
@@ -237,8 +234,205 @@ public final class AgentTopComponent extends TopComponent {
         buttons.add(cancel);
         buttons.add(send);
         bottom.add(buttons, BorderLayout.SOUTH);
-        bottom.add(new JLabel("<html><small>Enter = send, Shift+Enter = new line, @name = add a file</small></html>"), BorderLayout.NORTH);
+        bottom.add(new JLabel("<html><small>Enter = send, Shift+Enter = new line, @name = add a file, /expert ... = the "
+                + "Laravel experts (no AI)</small></html>"), BorderLayout.NORTH);
         add(bottom, BorderLayout.SOUTH);
+        applyCopilotState(false);
+    }
+
+    // ------------------------------------------------------------------ 0.5.0: Copilot on/off, the Laravel tools
+
+    /** Tools &gt; Options: Copilot was turned on or off. */
+    public static void copilotSwitched() {
+        TopComponent tc = WindowManager.getDefault().findTopComponent(ID);
+        if (tc instanceof AgentTopComponent && tc.isOpened()) {
+            ((AgentTopComponent) tc).applyCopilotState(true);
+        }
+    }
+
+    /** With Copilot off the window is the Laravel tools' window: requests go to the experts, nothing to Copilot. */
+    private void applyCopilotState(boolean tell) {
+        boolean on = Settings.copilotEnabled();
+        agentMode.setVisible(on);
+        planFirst.setVisible(on);
+        newChat.setVisible(on);
+        privacyLabel.setVisible(on);
+        setName(on ? "Copilot Agent" : "Laravel Tools");
+        setToolTipText(on ? "Chat with the Copilot app about your project; it can create and change files"
+                : "The Laravel tools (Copilot is off): Laravel experts, generators, docs and tests, no AI");
+        if (tell) {
+            transcript.add(note(on ? "Copilot is on: questions go to the Copilot app; /expert ... goes to the Laravel experts."
+                    : "Copilot is off: nothing is sent to Copilot. What you type goes to the Laravel experts (for example: "
+                    + "crud for products with name, price decimal); Tools > Laravel Tools has the other tools."));
+            scrollToEnd();
+        }
+        revalidate();
+        repaint();
+    }
+
+    /** The window (opened and shown) and its Laravel tools: for Tools &gt; Laravel Tools. EDT only. */
+    public static net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools laravelTools() {
+        return showWindow().laravel;
+    }
+
+    /** The Laravel tools' view of this window. */
+    private final class Host implements net.microrepair.jrnetbeanspilot.laravel.ui.LaravelHost {
+        @Override
+        public Path root() {
+            File f = editorFile();
+            if (f != null) {
+                return projectRoot(f);
+            }
+            return ctx == null ? null : ctx.root();
+        }
+
+        @Override
+        public String editorRel(Path root) {
+            File f = editorFile();
+            if (f == null || root == null) {
+                return "";
+            }
+            Path a = f.toPath().toAbsolutePath().normalize();
+            return a.startsWith(root) ? root.relativize(a).toString().replace('\\', '/') : "";
+        }
+
+        @Override
+        public String selection() {
+            Pilot.Target t = Pilot.captureTarget();
+            return t == null || t.selection == null ? "" : t.selection;
+        }
+
+        @Override
+        public boolean busy() {
+            return running || Pilot.isBusy();
+        }
+
+        @Override
+        public void running(boolean on) {
+            setRunning(on);
+        }
+
+        @Override
+        public void user(String text) {
+            addEntry("user", text, List.of());
+            transcript.add(userCard(text));
+            scrollToEnd();
+        }
+
+        @Override
+        public void note(String text) {
+            transcript.add(AgentTopComponent.note(text));
+            scrollToEnd();
+        }
+
+        @Override
+        public void status(String text) {
+            Pilot.status(text);
+        }
+
+        @Override
+        public void result(Path root, String who, String message, List<String> notes,
+                List<net.microrepair.jrnetbeanspilot.laravel.expert.Change> changes, List<JComponent> extra) {
+            laravelCard(root, who, message, notes, changes, null, extra);
+        }
+
+        @Override
+        public void written(Path root, String who, String message, List<String> notes,
+                net.microrepair.jrnetbeanspilot.laravel.ChangeJournal.Turn turn, List<JComponent> extra) {
+            laravelCard(root, who, message, notes, List.of(), turn, extra);
+        }
+
+        @Override
+        public boolean copilot() {
+            return Settings.copilotEnabled();
+        }
+
+        @Override
+        public net.microrepair.jrnetbeanspilot.laravel.expert.LaravelExpert.Ai expertAi() {
+            return Settings.copilotEnabled() ? CopilotClient.expertAi() : null;
+        }
+
+        @Override
+        public net.microrepair.jrnetbeanspilot.laravel.ChatClient copilotClient(String title) {
+            return new CopilotClient(title);
+        }
+
+        @Override
+        public void askCopilot(String request, boolean agent, List<String> files) {
+            if (!Settings.copilotEnabled()) {
+                note(Settings.COPILOT_OFF);
+                return;
+            }
+            quick(request, agent, files);
+        }
+
+        @Override
+        public List<String> filesIn(String text) {
+            return ctx != null ? ctx.pathsInText(text) : projectFilesIn(text);
+        }
+
+        @Override
+        public String php() {
+            return Settings.phpExe();
+        }
+    }
+
+    /** A card of the Laravel tools: the message, notes, the changes to review, Undo of written files, buttons. */
+    private void laravelCard(Path root, String who, String message, List<String> notes,
+            List<net.microrepair.jrnetbeanspilot.laravel.expert.Change> changes,
+            net.microrepair.jrnetbeanspilot.laravel.ChangeJournal.Turn written, List<JComponent> extra) {
+        JPanel c = card(new Color(0xd9, 0x48, 0x2b), who);
+        c.add(textArea(message, false));
+        for (String n : notes) {
+            c.add(textArea("- " + n, true));
+        }
+        JPanel actions = row();
+        if (!changes.isEmpty()) {
+            List<AgentChanges.Item> items = new ArrayList<>();
+            for (net.microrepair.jrnetbeanspilot.laravel.expert.Change ch : changes) {
+                int dot = ch.path.lastIndexOf('.');
+                AgentChanges.Item it = new AgentChanges.Item(ch.path, ch.after, dot < 0 ? "" : ch.path.substring(dot + 1),
+                        false);
+                it.oldContent = ch.create ? null : ch.before;
+                it.note = ch.why;
+                it.selected = true;
+                items.add(it);
+            }
+            JButton review = new JButton("Review and apply " + items.size() + " change" + (items.size() == 1 ? "" : "s")
+                    + "...");
+            review.addActionListener(e -> reviewAndApply(root, items, actions, review, new Turn(who, true)));
+            actions.add(review);
+        }
+        if (written != null && !written.paths().isEmpty()) {
+            AgentChanges.Undo u = new AgentChanges.Undo(root);
+            for (String rel : written.paths()) {
+                u.before.put(rel, written.created(rel) ? null : written.before(rel));
+            }
+            JLabel done = new JLabel("<html>" + esc("Wrote " + u.count() + " file" + (u.count() == 1 ? "" : "s") + ".")
+                    + "</html>");
+            actions.add(done);
+            JButton undo = new JButton("Undo these changes");
+            undo.addActionListener(e -> {
+                undo.setEnabled(false);
+                RP.post(() -> {
+                    List<String> probs = AgentChanges.undo(u);
+                    SwingUtilities.invokeLater(() -> {
+                        done.setText("<html>" + esc(probs.isEmpty() ? "Undone: every file is back as it was."
+                                : "Undone with problems: " + String.join("; ", probs)) + "</html>");
+                        actions.remove(undo);
+                        actions.revalidate();
+                    });
+                });
+            });
+            actions.add(undo);
+        }
+        for (JComponent x : extra) {
+            actions.add(x);
+        }
+        c.add(actions);
+        transcript.add(c);
+        addEntry("assistant", who + ":\n" + message, List.of());
+        scrollToEnd();
     }
 
     private JPopupMenu moreMenu() {
@@ -246,9 +440,32 @@ public final class AgentTopComponent extends TopComponent {
         m.add(item("Refresh related files", () -> refreshContext(true)));
         m.add(item("Project notes (.jrpilot/notes.md)", this::openNotes));
         m.add(item("Saved chats...", this::openChats));
-        m.addSeparator();
-        m.add(item("Git: review my uncommitted changes", this::gitReview));
-        m.add(item("Git: write a commit message and commit...", this::gitCommit));
+        javax.swing.JMenu lx = new javax.swing.JMenu("Laravel tools");
+        lx.add(item("Review this file", () -> laravel.expert("Review this file", "/expert review this file", true, null, null)));
+        lx.add(item("Review the project", () -> laravel.expert("Review the project", "/expert review the project", true,
+                null, null)));
+        lx.add(item("Apply the automatic fixes to this file", () -> laravel.expert("Improve this file",
+                "/expert improve this file", true, null, null)));
+        lx.add(item("Find wrong route and view names", () -> laravel.expert("Check the route and view names",
+                "/expert check the route and view names", true, null, null)));
+        lx.add(item("Version and upgrade check", () -> laravel.expert("Version and upgrade check", "/expert upgrade", true,
+                null, null)));
+        lx.addSeparator();
+        lx.add(item("Generate from a database table...", laravel::fromTable));
+        lx.add(item("More generators...", laravel::moreGenerators));
+        lx.add(item("Duplicate a tab...", laravel::duplicateTab));
+        lx.add(item("Duplicate a page / form...", laravel::duplicatePage));
+        lx.add(item("Form from PDF/DOCX...", laravel::formFromDocument));
+        lx.addSeparator();
+        lx.add(item("Fix the last Laravel error...", laravel::fixLastError));
+        lx.add(item("Run the tests", laravel::runTests));
+        lx.add(item("Laravel docs (offline)...", laravel::docs));
+        m.add(lx);
+        if (Settings.copilotEnabled()) {
+            m.addSeparator();
+            m.add(item("Git: review my uncommitted changes", this::gitReview));
+            m.add(item("Git: write a commit message and commit...", this::gitCommit));
+        }
         return m;
     }
 
@@ -256,31 +473,6 @@ public final class AgentTopComponent extends TopComponent {
         JMenuItem i = new JMenuItem(text);
         i.addActionListener(e -> r.run());
         return i;
-    }
-
-    /** The AI chosen in the combo: saved, and the next question starts a new chat (the other AI knows nothing yet). */
-    private void switchBackend() {
-        String b = backend.getSelectedIndex() == 1 ? "jrbtbrain" : "copilot";
-        if (b.equals(activeBackend)) {
-            return;
-        }
-        if (running || Pilot.isBusy()) {
-            backend.setSelectedIndex("jrbtbrain".equals(activeBackend) ? 1 : 0);
-            Pilot.status("Wait until the question is answered before switching the AI.");
-            return;
-        }
-        activeBackend = b;
-        Settings.setBackend(b);
-        Pilot.resetConversation();
-        newChatPending = true;
-        chatRoot = null;
-        sentHashes.clear();
-        updatePrivacyLabel();
-        transcript.add(note("Now asking " + (Settings.useJrbt() ? "jrbtbrain (" + Settings.jrbtModel() + ")" : "the Copilot app")
-                + ". The next question starts a new chat and sends the project files again."
-                + (Settings.privacyActive() ? " Privacy filter on: only code goes out; personal data and secrets are replaced"
-                        + " by placeholders and put back in the answer on this PC." : "")));
-        scrollToEnd();
     }
 
     private void updatePrivacyLabel() {
@@ -312,9 +504,6 @@ public final class AgentTopComponent extends TopComponent {
 
     @Override
     protected void componentActivated() {
-        if (!running && !Pilot.isBusy()) {
-            backend.setSelectedIndex(Settings.useJrbt() ? 1 : 0); // may have changed in Tools > Options
-        }
         updatePrivacyLabel();
         input.requestFocusInWindow();
     }
@@ -543,6 +732,30 @@ public final class AgentTopComponent extends TopComponent {
         if (request.isEmpty()) {
             return;
         }
+        boolean copilot = Settings.copilotEnabled();
+        boolean expertCommand = request.matches("(?is)^/expert\\b.*");
+        if (!copilot || expertCommand) {
+            // the Laravel experts (no AI): always for "/expert ...", and for everything while Copilot is off
+            if (running || Pilot.isBusy()) {
+                Pilot.status("Wait until the running question or tool is done.");
+                return;
+            }
+            input.setText("");
+            laravel.expert(request, request, !copilot || agentMode.isSelected(), null, null);
+            return;
+        }
+        if (agentMode.isSelected() && !planFirst.isSelected() && Settings.templatesFirst() && !running && !Pilot.isBusy()
+                && net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.isLaravel(new Host().root())) {
+            // a Laravel template makes it without AI when it can (CRUD, field, relationship...); else Copilot
+            input.setText("");
+            laravel.expert(request, request, true, net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.TEMPLATE_KINDS,
+                    made -> {
+                        if (!made) {
+                            submit(request, request, true, false, List.of(), null);
+                        }
+                    });
+            return;
+        }
         if (submit(request, request, agentMode.isSelected(), agentMode.isSelected() && planFirst.isSelected(), List.of(), null)) {
             input.setText("");
         }
@@ -768,7 +981,7 @@ public final class AgentTopComponent extends TopComponent {
             chatFile = null;
             chatTitle = "";
             transcript.removeAll();
-            transcript.add(note("New chat started" + (Settings.useJrbt() ? " with jrbtbrain" : " in the Copilot app") + ". The next question sends the project files again."));
+            transcript.add(note("New chat started" + " in the Copilot app" + ". The next question sends the project files again."));
             scrollToEnd();
         });
     }
@@ -855,7 +1068,9 @@ public final class AgentTopComponent extends TopComponent {
                 AgentChanges.computeEdit(it);
             }
         }
-        if (!AgentChanges.review(items, "Copilot's changes")) {
+        if (!AgentChanges.review(items, turn.request.startsWith("Laravel") || turn.request.startsWith("Duplicate")
+                || turn.request.startsWith("Generate") || turn.request.startsWith("Customize") ? turn.request
+                : "Copilot's changes")) {
             if (turn.plan != null) {
                 pausePlan(turn.plan, "Step " + turn.plan.next + " was not applied.");
             }
@@ -936,8 +1151,9 @@ public final class AgentTopComponent extends TopComponent {
         JPanel c = card(new Color(0xc0, 0x39, 0x2b), "Check");
         c.add(textArea("Problems in the written files:\n" + String.join("\n", problems), false));
         JPanel row = row();
-        boolean canAuto = "always".equals(Settings.sendProblems()) && turn.fixRound < Settings.maxFixRounds();
-        if (!"never".equals(Settings.sendProblems())) {
+        boolean canAuto = "always".equals(Settings.sendProblems()) && turn.fixRound < Settings.maxFixRounds()
+                && Settings.copilotEnabled();
+        if (!"never".equals(Settings.sendProblems()) && Settings.copilotEnabled()) {
             JButton fix = new JButton("Ask Copilot to fix them");
             fix.addActionListener(e -> {
                 fix.setEnabled(false);
@@ -1227,7 +1443,7 @@ public final class AgentTopComponent extends TopComponent {
 
     private CardResult copilotCard(Reply reply, Turn turn) {
         CardResult res = new CardResult();
-        JPanel p = card(new Color(0x7a, 0x4f, 0xd6), Settings.backendName());
+        JPanel p = card(new Color(0x7a, 0x4f, 0xd6), "Copilot");
         res.panel = p;
         if (!reply.explanation.isBlank()) {
             p.add(textArea(reply.explanation, false));

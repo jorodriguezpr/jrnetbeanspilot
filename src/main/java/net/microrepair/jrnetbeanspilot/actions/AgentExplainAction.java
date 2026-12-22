@@ -20,7 +20,6 @@
 package net.microrepair.jrnetbeanspilot.actions;
 
 import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import java.util.List;
 import net.microrepair.jrnetbeanspilot.AgentTopComponent;
 import org.openide.awt.ActionID;
@@ -29,12 +28,16 @@ import org.openide.awt.ActionRegistration;
 
 /** Editor right-click > Copilot Agent > Explain (the selection, or the whole file). */
 @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.actions.AgentExplainAction")
-@ActionRegistration(displayName = "Explain")
+@ActionRegistration(displayName = "Explain", lazy = false)
 @ActionReference(path = "Editors/Popup/Copilot Agent", position = 100)
-public final class AgentExplainAction implements ActionListener {
+public final class AgentExplainAction extends CopilotAction {
+
+    public AgentExplainAction() {
+        super("Explain");
+    }
 
     @Override
-    public void actionPerformed(ActionEvent e) {
+    protected void run(ActionEvent e) {
         AgentTopComponent.quick("Explain the selected code (or, without a selection, the file I am working on): what it does, how it works, and any problems you see.", false, List.of());
     }
 }

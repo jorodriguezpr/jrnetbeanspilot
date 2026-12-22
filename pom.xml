@@ -28,7 +28,7 @@
 
   <groupId>net.microrepair</groupId>
   <artifactId>jrnetbeanspilot</artifactId>
-  <version>0.4.0</version>
+  <version>0.5.0</version>
   <packaging>nbm</packaging>
 
   <name>JR NetBeans Pilot</name>
@@ -70,6 +70,12 @@
     <dependency><groupId>org.netbeans.api</groupId><artifactId>org-netbeans-modules-options-api</artifactId><version>${netbeans.version}</version></dependency>
     <dependency><groupId>org.netbeans.api</groupId><artifactId>org-netbeans-modules-projectapi</artifactId><version>${netbeans.version}</version></dependency>
     <dependency><groupId>org.netbeans.api</groupId><artifactId>org-netbeans-modules-diff</artifactId><version>${netbeans.version}</version></dependency>
+    <!-- 0.5.0: the Laravel tools (editor names with completion and Ctrl+click, project list, Form from PDF/DOCX) -->
+    <dependency><groupId>org.netbeans.api</groupId><artifactId>org-netbeans-modules-editor-completion</artifactId><version>${netbeans.version}</version></dependency>
+    <dependency><groupId>org.netbeans.api</groupId><artifactId>org-netbeans-modules-editor-lib</artifactId><version>${netbeans.version}</version></dependency>
+    <dependency><groupId>org.netbeans.api</groupId><artifactId>org-netbeans-modules-editor-mimelookup</artifactId><version>${netbeans.version}</version></dependency>
+    <dependency><groupId>org.netbeans.api</groupId><artifactId>org-netbeans-modules-projectuiapi-base</artifactId><version>${netbeans.version}</version></dependency>
+    <dependency><groupId>org.apache.pdfbox</groupId><artifactId>pdfbox</artifactId><version>3.0.5</version></dependency>
 
     <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>5.10.2</version><scope>test</scope></dependency>
   </dependencies>

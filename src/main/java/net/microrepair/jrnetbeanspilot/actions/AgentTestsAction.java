@@ -20,7 +20,6 @@
 package net.microrepair.jrnetbeanspilot.actions;
 
 import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import java.util.List;
 import net.microrepair.jrnetbeanspilot.AgentTopComponent;
 import org.openide.awt.ActionID;
@@ -29,12 +28,16 @@ import org.openide.awt.ActionRegistration;
 
 /** Editor right-click > Copilot Agent > Write Tests (the selection, or the whole file). */
 @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.actions.AgentTestsAction")
-@ActionRegistration(displayName = "Write Tests")
+@ActionRegistration(displayName = "Write Tests", lazy = false)
 @ActionReference(path = "Editors/Popup/Copilot Agent", position = 300)
-public final class AgentTestsAction implements ActionListener {
+public final class AgentTestsAction extends CopilotAction {
+
+    public AgentTestsAction() {
+        super("Write Tests");
+    }
 
     @Override
-    public void actionPerformed(ActionEvent e) {
+    protected void run(ActionEvent e) {
         AgentTopComponent.quick("Write automated tests for the selected code (or, without a selection, the file I am working on). For Laravel use PHPUnit feature or unit tests in tests/, following the project's conventions and factories. Create the test files.", true, List.of());
     }
 }

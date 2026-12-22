@@ -10,7 +10,7 @@ A NetBeans plugin that sends your question to the **Microsoft Copilot app for Wi
 
 The **Copilot Agent** window turns the chat into a coding agent. It sends the file you're editing together with its related files (for Laravel: views, controllers, models, routes...), reads the complete files Copilot answers with, and writes them into your project after you review a diff. It also sends Copilot the files it asks for, and one click undoes everything it wrote.
 
-Questions can also go to the **jrbtbrain** bridge instead of the Copilot app, with a **privacy filter** that sends only code: data files are left out, and personal data, PHI and secrets are replaced by placeholders that are put back on your PC.
+The **Laravel Tools** (experts, generators, Generate from a Database Table, Duplicate a Tab / Page, Form from PDF/DOCX, Laravel Docs, tests, names in the editor) need no AI; Copilot helps them when it is on. A **privacy filter**, on by default, sends Copilot only code: data files are left out, and personal data, PHI and secrets are replaced by placeholders that are put back on your PC.
 
 It's the NetBeans companion of [JR Copilot Code](https://github.com/jorodriguezpr/jrcopilotcode) (VS Code) and uses the same bridge. It works with both Copilot screens: the work (Microsoft 365) one and the consumer one for personal accounts.
 
@@ -93,17 +93,39 @@ More:
 - **New chat.** Starts a new chat in the Copilot app. The next question sends the project files again.
 - **Size limit.** Copilot's chat box has a size limit. Questions are kept under 18,000 characters of project files by default; a 22,700-character question was tested and worked. Files that don't fit are only named, and Copilot can ask for them.
 
-## jrbtbrain instead of the Copilot app
+## Laravel Tools (no AI)
 
-The Copilot app has limits: a chat box size, one screen to drive, and accounts or networks where it isn't allowed. Questions can go to [jrbtbrain](https://github.com/jorodriguezpr/jrbtbrain) instead: its bridge runs on this PC and passes them through your phone to Ollama Cloud (or Claude, OpenAI, Gemini).
+**Tools → Laravel Tools** (and right-click in the editor → **Laravel Tools**). These tools come from [JR NetBeans AI Brain](https://github.com/jorodriguezpr/JRNetbeansAIBrain) and need no AI. They work with Copilot on or off. Their results show in the Copilot Agent window (called **Laravel Tools** while Copilot is off), and every change goes through the same review with a diff, the check and **Undo**.
 
-1. Start the jrbtbrain bridge (`start-bridge.cmd`) and the gateway on the phone.
-2. In the Copilot Agent window choose **AI: jrbtbrain**, or set it in Tools → Options → Miscellaneous → Copilot App (address `http://127.0.0.1:11435/v1`, **Load models**, pick one).
-3. Ask as usual. Everything else (review, edits, plans, checks, undo) works the same. **Tools → Copilot App → Check the connection** tests the bridge and the model.
+- **Laravel experts**: CRUD pages or an API for a new table (`crud for products with name, price decimal`), new fields (`add a field notes text to products`), relationships, list tools, policies, factories and seeders, controller tests (**More Generators...**), reviews of the file or the project, automatic fixes, wrong route and view names, and the Laravel version and upgrade check. Type `/expert ...` in the window, or use the menu.
+- **Generate from a Database Table...**: reads the structure of your database with the project's own PHP and settings (tables, columns, keys; no rows), then makes the pages or an API for the table you pick.
+- **Duplicate a Tab...** and **Duplicate a Page / Form...**: copy a tab of a page with tabs, or a whole Blade page, with its routes, controller methods and requests.
+- **Form from PDF/DOCX...**: turns a blank PDF or Word form into `resources/forms/<id>.json`, plus the Laravel pages that show it, either keeping the document's look or as a web form.
+- **Fix the Last Laravel Error...**: reads the newest error in `storage/logs` and applies the expert's fix when it knows one.
+- **Run Tests**: Pest or PHPUnit. It asks first when the tests could touch your real database.
+- **Laravel Docs (offline)**: the documentation for your project's Laravel version (downloaded once, about 3 MB).
+- **In the editor**: completion of route, view, config, translation and column names, and Ctrl+click opens them.
+
+**When Copilot is on, it helps where a rule is not enough:**
+- the fields of a new entity the request doesn't list;
+- the rest of a longer request after a template made its part (**Ask Copilot for the rest**);
+- an error or failing tests the experts can't fix (**Ask Copilot to fix them**);
+- refining a form, and **Customize a Form with Copilot...**.
+
+In Agent mode, a request a template covers (CRUD, field, relationship, list, policy, factory, tests) is made by the template first, without asking Copilot. To turn that off, untick "Laravel templates first" in Options.
+
+## Copilot on or off
+
+**Tools → Options → Miscellaneous → Copilot App → Use Copilot** (on by default). While it is off:
+- the Copilot menus and editor actions are hidden;
+- nothing is sent to Copilot;
+- the window becomes the Laravel tools' window, and what you type goes to the Laravel experts.
+
+This plugin uses only the Copilot app. For other AI providers (Ollama, Claude, OpenAI, Gemini, local models, jrbtbrain), use [JR NetBeans AI Brain](https://github.com/jorodriguezpr/JRNetbeansAIBrain).
 
 ## Privacy filter: only code goes out
 
-Turned on for jrbtbrain by default; it can also be on for the Copilot app (Options → Privacy filter: `jrbtbrain`, `always` or `off`). The label next to the AI list shows whether it's on.
+On by default for the Copilot app (Options → Privacy filter: `on` or `off`). The label in the Copilot Agent window shows whether it's on.
 
 - **Data files are left out**, even when the AI asks for them: `.env`, CSV/Excel, SQL dumps (migrations still go), logs, SQLite, PDFs, X12/HL7 files, keys and certificates, and everything under `storage/`, `logs/`, `backups/`, `dumps/`.
 - **Private values become placeholders** such as `__EMAIL_1__` or `__PHI_3__`: e-mail addresses, phone numbers, SSNs, card numbers, Medicare ids, public IP addresses, API keys, tokens, private keys, passwords, and the values of personal/health fields (`date_of_birth`, `mrn`, `patient_id`, `member_id`, `subscriber_id`, `npi`, `diagnosis`, `first_name`, `last_name`, FHIR `given`/`family`, `address`, `city`, `phone`...). Validation rules, labels and column definitions stay as they are.
@@ -119,10 +141,10 @@ The filter works by patterns: it lowers the risk but is not a guarantee. A name 
 
 | Setting | Default |
 |---|---|
-| AI | `copilot` (the Copilot app) or `jrbtbrain` |
-| jrbtbrain address / model | `http://127.0.0.1:11435/v1` / `glm-5.3-flash` |
-| jrbtbrain: project files per question | 40,000 characters |
-| Privacy filter | `jrbtbrain` (only for jrbtbrain), `always` or `off` |
+| Use Copilot | on (off = only the Laravel tools, no AI) |
+| Laravel names in the editor (completion, Ctrl+click) | on |
+| Laravel templates first in Agent mode | on |
+| Privacy filter | `on` or `off` |
 | When private data is found | `redact`, `ask` or `block` |
 | Private words | (empty; per project also `.jrpilot/private-words.txt`) |
 | Path to `copilotapp.exe` | `C:\Program Files (x86)\Microsoft\Copilot\Application\copilotapp.exe` |

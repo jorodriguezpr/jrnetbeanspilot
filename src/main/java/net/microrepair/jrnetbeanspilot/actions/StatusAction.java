@@ -20,7 +20,6 @@
 package net.microrepair.jrnetbeanspilot.actions;
 
 import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import net.microrepair.jrnetbeanspilot.Pilot;
 import org.openide.awt.ActionID;
 import org.openide.awt.ActionReference;
@@ -28,14 +27,27 @@ import org.openide.awt.ActionReferences;
 import org.openide.awt.ActionRegistration;
 
 @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.actions.StatusAction")
-@ActionRegistration(displayName = "Check Copilot Connection")
+@ActionRegistration(displayName = "Check Copilot Connection", lazy = false)
 @ActionReferences({
     @ActionReference(path = "Menu/Tools/Copilot App", position = 600)
 })
-public final class StatusAction implements ActionListener {
+public final class StatusAction extends CopilotAction {
+
+    public StatusAction() {
+        super("Check Copilot Connection");
+    }
 
     @Override
-    public void actionPerformed(ActionEvent e) {
+    protected String offName() {
+        return "Copilot Is Off: Turn It On...";
+    }
+
+    @Override
+    protected void run(ActionEvent e) {
+        if (!net.microrepair.jrnetbeanspilot.Settings.copilotEnabled()) {
+            org.netbeans.api.options.OptionsDisplayer.getDefault().open("Advanced/CopilotApp");
+            return;
+        }
         Pilot.checkStatus();
     }
 }

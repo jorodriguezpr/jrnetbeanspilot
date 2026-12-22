@@ -1,0 +1,699 @@
+// JR NetBeans Pilot (jrnetbeanspilot)
+// Copyright 2026 Jose Rodriguez Arroyo
+// Developer: Jose Rodriguez Arroyo
+// Website: https://microrepair.net | GitHub: https://github.com/jorodriguezpr
+// Project: https://github.com/jorodriguezpr/jrnetbeanspilot
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+package net.microrepair.jrnetbeanspilot.laravel.ui;
+
+import java.awt.BorderLayout;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
+import javax.swing.SwingUtilities;
+import net.microrepair.jrnetbeanspilot.laravel.ChangeJournal;
+import net.microrepair.jrnetbeanspilot.laravel.ChatClient;
+import net.microrepair.jrnetbeanspilot.laravel.CommandRunner;
+import net.microrepair.jrnetbeanspilot.laravel.Json;
+import net.microrepair.jrnetbeanspilot.laravel.LaravelLog;
+import net.microrepair.jrnetbeanspilot.laravel.ProjectInfo;
+import net.microrepair.jrnetbeanspilot.laravel.TestRunner;
+import net.microrepair.jrnetbeanspilot.laravel.expert.Change;
+import net.microrepair.jrnetbeanspilot.laravel.expert.DbSchema;
+import net.microrepair.jrnetbeanspilot.laravel.expert.ErrorFixer;
+import net.microrepair.jrnetbeanspilot.laravel.expert.Generators;
+import net.microrepair.jrnetbeanspilot.laravel.expert.LaravelExpert;
+import net.microrepair.jrnetbeanspilot.laravel.expert.LaravelProfile;
+import net.microrepair.jrnetbeanspilot.laravel.expert.PageDuplicator;
+import net.microrepair.jrnetbeanspilot.laravel.expert.TabDuplicator;
+import net.microrepair.jrnetbeanspilot.laravel.forms.DocModel;
+import net.microrepair.jrnetbeanspilot.laravel.forms.DocumentLayout;
+import net.microrepair.jrnetbeanspilot.laravel.forms.DocxExtractor;
+import net.microrepair.jrnetbeanspilot.laravel.forms.FormCustomizer;
+import net.microrepair.jrnetbeanspilot.laravel.forms.FormRefiner;
+import net.microrepair.jrnetbeanspilot.laravel.forms.FormSchema;
+import net.microrepair.jrnetbeanspilot.laravel.forms.LaravelFormKit;
+import net.microrepair.jrnetbeanspilot.laravel.forms.PdfExtractor;
+import org.openide.DialogDescriptor;
+import org.openide.DialogDisplayer;
+import org.openide.util.RequestProcessor;
+
+/**
+ * 0.5.0: the Laravel tools (from JRNetbeansAIBrain): Laravel experts (CRUD, fields, relationships, reviews,
+ * automatic fixes, versions), generators, Generate from a Database Table, Duplicate a Tab / Page, Laravel Docs,
+ * Fix the Last Laravel Error, Run Tests and Form from PDF/DOCX. They need no AI; when Copilot is on it helps where
+ * a rule is not enough (the fields of a new entity, the rest of a longer request, an error or failing tests the
+ * experts cannot fix, refining and customizing a form). Changes go through the window's review.
+ */
+public final class LaravelTools {
+
+    private static final RequestProcessor RP = new RequestProcessor("jrnetbeanspilot-laravel", 1);
+
+    /** The template kinds tried before Copilot in Agent mode (only when they produce changes). */
+    public static final Set<String> TEMPLATE_KINDS = Set.of("crud", "field", "relation", "list", "policy", "factory",
+            "tests");
+    /** A request that asks for more than one thing: after a template, Copilot can do the rest. */
+    private static final Pattern MORE_THAN_TEMPLATE = Pattern.compile("(?iu)(;|\\n|"
+            + "\\b(?:then|also|luego|despu[eé]s|adem[aá]s|tambi[eé]n)\\b|\\b(?:and|y)\\s+(?:show|display|send|validate|"
+            + "export|print|email|notify|calculate|update|use|make|create|add|change|put|muestra|mostrar|env[ií]a|valida|"
+            + "exporta|imprime|calcula|actualiza|usa|crea|agrega|cambia|pon)\\b)");
+    public static final String EXPERTS_KNOW = "The Laravel experts know: CRUD pages or an API for a new table (\"crud "
+            + "for products with name, price decimal\"), new fields (\"add a field notes text to products\"), "
+            + "relationships, list tools, policies, factories and tests (Tools > Laravel Tools > More Generators), reviews "
+            + "(\"review the project\"), automatic fixes (\"improve this file\") and the Laravel version (\"upgrade\").";
+
+    private final LaravelHost host;
+    private String acceptedRisk = "";
+    private String lastForm = "";
+    private volatile CommandRunner tests;
+
+    public LaravelTools(LaravelHost host) {
+        this.host = host;
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private static void ui(Runnable r) {
+        SwingUtilities.invokeLater(r);
+    }
+
+    /** Runs a dialog on the EDT from a worker thread and returns what it gave. */
+    private static <T> T onEdt(Supplier<T> s) throws Exception {
+        AtomicReference<T> out = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> out.set(s.get()));
+        return out.get();
+    }
+
+    private static ProjectInfo info(Path root) {
+        return ProjectInfo.detect(root, "");
+    }
+
+    public static boolean isLaravel(Path root) {
+        return root != null && Files.isRegularFile(root.resolve("artisan"));
+    }
+
+    /** The project root of a Laravel project, or null with a note. */
+    private Path laravelRoot() {
+        Path root = host.root();
+        if (!isLaravel(root)) {
+            host.note("Open a file of your Laravel project in the editor first (a project with an artisan file).");
+            return null;
+        }
+        return root;
+    }
+
+    private boolean idle() {
+        if (host.busy()) {
+            host.status("Wait until the running question or tool is done.");
+            return false;
+        }
+        return true;
+    }
+
+    /** Markdown of the experts as plain text for the transcript. */
+    static String plain(String md) {
+        return md == null ? "" : md.replaceAll("\\[([^\\]]+)\\]\\(jrbrain:[^)]*\\)", "$1").replace("**", "")
+                .replace("`", "").replaceAll("(?m)^#+\\s*", "").strip();
+    }
+
+    /** A request asks for more than a template makes. */
+    public static boolean moreThanTemplate(String request) {
+        return MORE_THAN_TEMPLATE.matcher(request).find();
+    }
+
+    private static JButton button(String text, Runnable r) {
+        JButton b = new JButton(text);
+        b.addActionListener(e -> {
+            b.setEnabled(false);
+            r.run();
+        });
+        return b;
+    }
+
+    private static List<String> paths(List<Change> changes) {
+        List<String> out = new ArrayList<>();
+        for (Change c : changes) {
+            out.add(c.path);
+        }
+        return out;
+    }
+
+    // ---------------------------------------------------------------- the experts
+
+    /**
+     * The Laravel experts answer {@code request}. {@code edit} = their changes are offered for review (else only
+     * listed). {@code onlyKinds}: only results of these kinds with changes count (the templates tried before
+     * Copilot; nothing is shown otherwise); {@code done} gets true when a result was shown (on the EDT).
+     */
+    public void expert(String shown, String request, boolean edit, Set<String> onlyKinds, Consumer<Boolean> done) {
+        Path root = onlyKinds == null ? laravelRoot() : host.root();
+        if (root == null || !isLaravel(root) || !idle()) {
+            if (done != null) {
+                done.accept(false);
+            }
+            return;
+        }
+        String file = host.editorRel(root);
+        if (onlyKinds == null) {
+            host.user(shown);
+        }
+        host.running(true);
+        host.status("Laravel expert: reading the project ...");
+        boolean copilot = host.copilot();
+        LaravelExpert.Ai ai = copilot ? host.expertAi() : null;
+        RP.post(() -> {
+            boolean shownResult = false;
+            try {
+                long t0 = System.currentTimeMillis();
+                LaravelExpert ex = new LaravelExpert(root, info(root), ai).withDatabase(
+                        DbSchema.cached(root, "", LaravelEditor.schemaCache()));
+                LaravelExpert.Result res = ex.handle(request, file);
+                if (res == null || onlyKinds != null && (!onlyKinds.contains(res.kind) || res.changes.isEmpty())) {
+                    if (onlyKinds == null) {
+                        ui(() -> host.note("The Laravel experts do not handle this request. " + EXPERTS_KNOW
+                                + (copilot ? " Ask without /expert to ask Copilot."
+                                        : " Copilot is off, so nothing else answers it (Tools > Options > Miscellaneous > "
+                                        + "Copilot App).")));
+                    }
+                } else {
+                    shownResult = true;
+                    long ms = System.currentTimeMillis() - t0;
+                    ui(() -> show(root, shown, request, res, edit, onlyKinds != null, ms));
+                }
+            } catch (RuntimeException ex) {
+                ui(() -> host.note("Laravel expert: " + ex.getMessage()));
+                shownResult = onlyKinds == null;
+            } finally {
+                boolean r = shownResult;
+                ui(() -> {
+                    host.running(false);
+                    if (done != null) {
+                        done.accept(r);
+                    }
+                });
+            }
+        });
+    }
+
+    private void show(Path root, String shown, String request, LaravelExpert.Result res, boolean edit, boolean template,
+            long ms) {
+        if (template) {
+            host.user(shown);
+        }
+        List<String> notes = new ArrayList<>(res.notes);
+        List<Change> changes = res.changes;
+        if (!changes.isEmpty() && !edit) {
+            notes.add(0, "Nothing is changed with Agent unticked: tick Agent and ask again to get these " + changes.size()
+                    + " files as changes to review.");
+            changes = List.of();
+        }
+        List<JComponent> extra = new ArrayList<>();
+        if (res.migration || changes.stream().anyMatch(c -> c.path.startsWith("database/migrations/"))) {
+            notes.add("After applying: run php artisan migrate in a terminal.");
+        }
+        if (res.tests && !changes.isEmpty()) {
+            extra.add(button("Run the tests", this::runTests));
+        }
+        if (template && host.copilot() && moreThanTemplate(request)) {
+            notes.add("The template made only part of the request. Apply its files, then let Copilot do the rest.");
+            List<String> made = paths(res.changes);
+            extra.add(button("Ask Copilot for the rest", () -> host.askCopilot("My last request is only partly done: "
+                    + "the IDE's Laravel templates made " + String.join(", ", made) + ". Do the rest of that request "
+                    + "now. Do not redo or rewrite what the templates made.\n\nThe request: " + request, true, made)));
+        }
+        String time = String.format(Locale.ROOT, "%.1f s", ms / 1000.0);
+        host.result(root, "Laravel expert" + (res.usedAi ? " (asked Copilot)" : " (no AI)") + " · " + time,
+                plain(res.message), notes, changes, extra);
+    }
+
+    // ---------------------------------------------------------------- menu tools
+
+    public void duplicateTab() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        String file = host.editorRel(root);
+        host.running(true);
+        host.status("Duplicate a tab: reading the page ...");
+        RP.post(() -> {
+            try {
+                LaravelProfile p = LaravelProfile.of(root, info(root));
+                String page = TabDuplicator.pageFor(p, file);
+                if (page.isEmpty()) {
+                    ui(() -> host.note("Duplicate a tab: open the Blade page that has the tabs (the one with the tab "
+                            + "headers and the @include of each tab's body) or one of its tab files, then try again."
+                            + (file.isEmpty() ? "" : " " + file + " has no tabs and no page includes it.")));
+                    return;
+                }
+                TabDuplicator d = new TabDuplicator(p, page);
+                TabDuplicator.Plan plan = onEdt(() -> DuplicateTabDialog.show(d, page));
+                if (plan == null) {
+                    return;
+                }
+                List<Change> changes = d.generate(plan);
+                String msg = "New tab \"" + plan.title + "\", a copy of \"" + plan.source.label + "\" in " + page
+                        + " (no AI):\n\n" + plain(TabDuplicator.describe(plan))
+                        + "\nThe new code is between BEGIN and END comments.";
+                ui(() -> {
+                    host.user("Duplicate the tab \"" + plan.source.label + "\" as \"" + plan.title + "\"");
+                    host.result(root, "Duplicate a tab", msg, plan.notes, changes, List.of());
+                });
+            } catch (Exception ex) {
+                ui(() -> host.note("Duplicate a tab: " + ex.getMessage()));
+            } finally {
+                ui(() -> host.running(false));
+            }
+        });
+    }
+
+    public void duplicatePage() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        String file = host.editorRel(root);
+        if (PageDuplicator.viewOf(file).isEmpty()) {
+            host.note("Duplicate a page: open the Blade page (the .blade.php file in resources/views) in the editor, "
+                    + "then try again.");
+            return;
+        }
+        host.running(true);
+        RP.post(() -> {
+            try {
+                PageDuplicator d = new PageDuplicator(LaravelProfile.of(root, info(root)));
+                PageDuplicator.Plan plan = onEdt(() -> DuplicatePageDialog.show(d, file));
+                if (plan == null) {
+                    return;
+                }
+                List<Change> changes = d.generate(plan);
+                String msg = "New page \"" + plan.title() + "\", a copy of " + file + " (no AI):\n\n"
+                        + plain(PageDuplicator.describe(plan)) + "\nThe new code is between BEGIN and END comments.";
+                ui(() -> {
+                    host.user("Duplicate the page " + file + " as \"" + plan.title() + "\"");
+                    host.result(root, "Duplicate a page", msg, plan.notes, changes, List.of());
+                });
+            } catch (Exception ex) {
+                ui(() -> host.note("Duplicate a page: " + ex.getMessage()));
+            } finally {
+                ui(() -> host.running(false));
+            }
+        });
+    }
+
+    /** The database structure is read with the project's own PHP and settings (no rows); pages or an API follow. */
+    public void fromTable() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        host.running(true);
+        RP.post(() -> {
+            try {
+                DbSchema db = DbSchema.cached(root, "", LaravelEditor.schemaCache());
+                while (true) {
+                    if (db == null) {
+                        ui(() -> host.status("Reading the database structure with " + host.php() + " (tables, columns,"
+                                + " keys; no rows) ..."));
+                        db = DbSchema.read(root, "", host.php(), LaravelEditor.schemaCache(), new CommandRunner(), 120);
+                    }
+                    DbSchema fdb = db;
+                    LaravelProfile p = LaravelProfile.of(root, info(root)).withDatabase(fdb);
+                    DbTableDialog.Choice ch = onEdt(() -> DbTableDialog.show(p, fdb));
+                    if (ch == null) {
+                        return;
+                    }
+                    if (ch.reread) {
+                        db = null;
+                        continue;
+                    }
+                    LaravelExpert.Result res = new LaravelExpert(root, info(root), null).withDatabase(fdb)
+                            .fromTable(ch.table, ch.model, ch.api);
+                    ui(() -> {
+                        host.user("Generate " + (ch.api ? "an API" : "pages") + " from the table " + ch.table.qualified()
+                                + " (model " + ch.model + ")");
+                        host.result(root, "Generate from a table (no AI)", plain(res.message), res.notes, res.changes,
+                                List.of());
+                    });
+                    return;
+                }
+            } catch (Exception ex) {
+                ui(() -> host.note("Generate from a table: " + ex.getMessage()));
+            } finally {
+                ui(() -> host.running(false));
+            }
+        });
+    }
+
+    /** A dialog that becomes an expert request (relationship, list tools, policy, seeder, tests). */
+    public void moreGenerators() {
+        Path root = laravelRoot();
+        if (root == null) {
+            return;
+        }
+        List<String> models = new Generators(LaravelProfile.of(root, info(root))).models();
+        if (models.isEmpty()) {
+            host.note("This project has no models in app/Models yet. Create one first, for example: /expert crud for "
+                    + "products with name, price decimal");
+            return;
+        }
+        String request = GenerateDialog.show(models);
+        if (request != null) {
+            expert(request, request, true, null, null);
+        }
+    }
+
+    public void docs() {
+        String sel = host.selection().strip();
+        DocsWindow.show(host.root(), sel.length() > 2 && sel.length() < 80 && !sel.contains("\n") ? sel : "");
+    }
+
+    /** The newest error in storage/logs: the expert's fix, else (Copilot on) Copilot's. */
+    public void fixLastError() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        LaravelLog.Entry e;
+        try {
+            e = LaravelLog.lastError(root);
+        } catch (IOException | RuntimeException ex) {
+            host.note("Could not read the Laravel log: " + ex.getMessage());
+            return;
+        }
+        if (e == null) {
+            host.note("There is no error in storage/logs/laravel*.log.");
+            return;
+        }
+        try {
+            if (new ErrorFixer(LaravelProfile.of(root, info(root))).fix(e.message, e.frames) != null) {
+                expert("Fix the last Laravel error", "/expert fix the last error", true, null, null);
+                return;
+            }
+        } catch (RuntimeException ignored) {
+            // Copilot tries it
+        }
+        if (!host.copilot()) {
+            host.note("The newest error in " + e.file + " (" + e.time + "):\n\n" + e.describe() + "\n\nThe Laravel expert "
+                    + "has no automatic fix for it. Copilot is off (Tools > Options > Miscellaneous > Copilot App).");
+            return;
+        }
+        JTextArea area = new JTextArea(e.describe(), 16, 90);
+        area.setLineWrap(true);
+        area.setCaretPosition(0);
+        JPanel p = new JPanel(new BorderLayout(0, 6));
+        p.setBorder(BorderFactory.createEmptyBorder(8, 8, 4, 8));
+        p.add(new JLabel("<html>The newest error in " + e.file + " (" + e.time + "). Data values were taken out; remove "
+                + "anything else that should not be sent.<br>OK sends it to Copilot, which looks for the cause and fixes "
+                + "it.</html>"), BorderLayout.NORTH);
+        p.add(new JScrollPane(area), BorderLayout.CENTER);
+        DialogDescriptor dd = new DialogDescriptor(p, "Fix the last Laravel error");
+        if (DialogDisplayer.getDefault().notify(dd) != DialogDescriptor.OK_OPTION || area.getText().isBlank()) {
+            return;
+        }
+        String text = area.getText().strip().replace("```", "'''");
+        host.askCopilot("Fix this error of my Laravel application. [value] marks a data value that was taken out.\n\n```\n"
+                + text + "\n```\n\nFind the cause in the files, explain it in one or two sentences, and fix it.", true,
+                host.filesIn(text));
+    }
+
+    /** Pest or PHPUnit; when tests fail and Copilot is on, it can fix them. */
+    public void runTests() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        if (TestRunner.command(root).isEmpty()) {
+            host.note("This project has no Pest or PHPUnit in vendor/bin. Run composer install first.");
+            return;
+        }
+        String risk = TestRunner.databaseRisk(root);
+        if (!risk.isEmpty() && !risk.equals(acceptedRisk)) {
+            JButton run = new JButton("Run the tests anyway");
+            JButton cancel = new JButton("Cancel");
+            JTextArea t = new JTextArea(risk, 5, 60);
+            t.setEditable(false);
+            t.setLineWrap(true);
+            t.setWrapStyleWord(true);
+            DialogDescriptor dd = new DialogDescriptor(new JScrollPane(t), "The tests can erase your database", true,
+                    new Object[] {run, cancel}, cancel, DialogDescriptor.DEFAULT_ALIGN, null, null);
+            if (DialogDisplayer.getDefault().notify(dd) != run) {
+                host.note("The tests were not run. " + risk);
+                return;
+            }
+            acceptedRisk = risk;
+        }
+        host.user("Run the tests");
+        host.running(true);
+        RP.post(() -> {
+            CommandRunner runner = new CommandRunner();
+            tests = runner;
+            try {
+                TestRunner.Report r = TestRunner.run(root, runner, 1200, line -> ui(() -> host.status("Tests: " + line)));
+                ui(() -> afterTests(root, r));
+            } catch (IOException | RuntimeException ex) {
+                ui(() -> host.note("The tests could not run: " + ex.getMessage()));
+            } finally {
+                tests = null;
+                ui(() -> host.running(false));
+            }
+        });
+    }
+
+    /** Stops the running tests (the window's Cancel). */
+    public void cancel() {
+        CommandRunner r = tests;
+        if (r != null) {
+            r.stop();
+        }
+    }
+
+    private void afterTests(Path root, TestRunner.Report r) {
+        host.status("Tests: " + r.summary() + ".");
+        if (r.stopped) {
+            host.note("The tests were stopped.");
+            return;
+        }
+        if (r.passed()) {
+            host.note(r.tests == 0 ? "The project has no tests yet." : "All tests pass (" + r.summary() + ").");
+            return;
+        }
+        StringBuilder b = new StringBuilder(r.summary()).append('.');
+        for (int k = 0; k < Math.min(8, r.failures.size()); k++) {
+            b.append("\n- ").append(r.failures.get(k).test);
+        }
+        if (r.failures.size() > 8) {
+            b.append("\n- ...");
+        }
+        String out = r.output.strip();
+        String tail = out.length() > 6000 ? "..." + out.substring(out.length() - 6000) : out;
+        List<JComponent> extra = new ArrayList<>();
+        if (host.copilot()) {
+            extra.add(button("Ask Copilot to fix them", () -> host.askCopilot("These tests of my Laravel project fail. "
+                    + "Find the cause and fix the code (or the test, when the test is wrong). The test output:\n\n```\n"
+                    + tail.replace("```", "'''") + "\n```", true, host.filesIn(tail))));
+        }
+        extra.add(button("Run the tests again", this::runTests));
+        host.result(root, "Tests", b + "\n\n" + tail, List.of(), List.of(), extra);
+    }
+
+    // ---------------------------------------------------------------- forms
+
+    /** Form from PDF/DOCX: the form JSON by rules (Copilot refines it when on), then the pages that show it. */
+    public void formFromDocument() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        ProjectInfo pi = info(root);
+        FormFromDocumentDialog.Spec spec = FormFromDocumentDialog.show(root, pi);
+        if (spec == null) {
+            return;
+        }
+        host.user("Form from " + spec.document.getFileName() + " -> resources/forms/" + spec.id + ".json"
+                + (spec.refine ? " (refined by Copilot)" : ""));
+        host.running(true);
+        RP.post(() -> {
+            try {
+                buildForm(root, pi, spec);
+            } finally {
+                ui(() -> host.running(false));
+            }
+        });
+    }
+
+    private void buildForm(Path root, ProjectInfo pi, FormFromDocumentDialog.Spec spec) {
+        String fname = spec.document.getFileName().toString();
+        List<String> notes = new ArrayList<>();
+        DocModel doc;
+        try {
+            ui(() -> host.status("Reading " + fname + " ..."));
+            doc = fname.toLowerCase(Locale.ROOT).endsWith(".pdf") ? PdfExtractor.read(spec.document)
+                    : DocxExtractor.read(spec.document);
+        } catch (IOException | RuntimeException ex) {
+            ui(() -> host.note("Could not read " + fname + ": " + ex.getMessage()));
+            return;
+        }
+        notes.addAll(doc.warnings);
+        boolean document = "document".equals(spec.layout);
+        Map<String, Object> form = FormSchema.draft(doc, spec.id, spec.title, document);
+        if (document) {
+            DocumentLayout.attach(form, doc);
+        }
+        boolean refined = false;
+        if (spec.refine && host.copilot()) {
+            try {
+                FormRefiner.Result r = FormRefiner.refine(host.copilotClient("Copilot designs the form"), doc, form, null,
+                        List.of(), msg -> ui(() -> host.status(msg)));
+                form = r.form;
+                refined = r.refined;
+                notes.addAll(r.warnings.size() > 8 ? r.warnings.subList(0, 8) : r.warnings);
+            } catch (ChatClient.CancelledException ex) {
+                notes.add("Copilot was stopped; the form made by rules is kept.");
+            } catch (IOException | RuntimeException ex) {
+                notes.add("Copilot could not refine the form (" + ex.getMessage() + "); the form made by rules is used.");
+            }
+        }
+        ChangeJournal j = new ChangeJournal(root, () -> false);
+        j.begin();
+        String rel;
+        List<String> assets = new ArrayList<>();
+        try {
+            assets.addAll(DocumentLayout.writeAssets(root, form, doc, spec.document, j, new NbIde()));
+            rel = LaravelFormKit.writeForm(root, form, j, new NbIde());
+        } catch (IOException | RuntimeException ex) {
+            j.end();
+            ui(() -> host.note("Could not write the form: " + ex.getMessage()));
+            return;
+        }
+        ChangeJournal.Turn t = j.end();
+        lastForm = spec.id;
+        String msg = "Wrote " + rel + (assets.isEmpty() ? "" : " and " + assets.size() + " page file(s)") + ": "
+                + FormSchema.stats(form) + (refined ? " (refined by Copilot)" : " (made by rules, no AI)") + ".\nIt is "
+                + "open in the editor: check the labels, types, required fields and conditions (show_if); the pages "
+                + "read it each time.";
+        List<JComponent> extra = new ArrayList<>();
+        if (spec.installKit || !LaravelFormKit.installed(root)) {
+            String th = spec.theme == null || spec.theme.isEmpty() ? LaravelFormKit.detectTheme(pi) : spec.theme;
+            extra.add(button("Install the form pages (" + th + " look)", () -> installKit(root, pi, th)));
+        }
+        if (host.copilot()) {
+            extra.add(button("Customize a form...", this::customizeForm));
+        }
+        ui(() -> host.written(root, "Form from PDF/DOCX", msg, notes, t, extra));
+        new NbIde().open(root.resolve(rel), 1);
+    }
+
+    /** The controller, Blade views, JavaScript, migration and routes that show the forms (/forms/&lt;id&gt;). */
+    private void installKit(Path root, ProjectInfo pi, String theme) {
+        if (!idle()) {
+            return;
+        }
+        host.running(true);
+        RP.post(() -> {
+            ChangeJournal j = new ChangeJournal(root, () -> false);
+            j.begin();
+            try {
+                LaravelFormKit.Report r = LaravelFormKit.install(root, pi, theme, false, j, new NbIde());
+                ChangeJournal.Turn t = j.end();
+                List<String> notes = new ArrayList<>(r.notes);
+                notes.add("Then run php artisan migrate in a terminal and open /forms/<id> (php artisan serve).");
+                String msg = "The form pages (" + r.theme + " look): " + r.written.size() + " file(s) written"
+                        + (r.kept.isEmpty() ? "" : ", " + r.kept.size() + " kept because you changed them") + ".";
+                ui(() -> host.written(root, "Form pages", msg, notes, t, List.of()));
+            } catch (IOException | RuntimeException ex) {
+                j.end();
+                ui(() -> host.note("Could not install the form pages: " + ex.getMessage()));
+            } finally {
+                ui(() -> host.running(false));
+            }
+        });
+    }
+
+    /** Customize a Form (Copilot): say in plain words what to change in a form JSON; the change is reviewed. */
+    public void customizeForm() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        if (!host.copilot()) {
+            host.note("Customize a Form asks Copilot, and Copilot is off (Tools > Options > Miscellaneous > Copilot App). "
+                    + "You can change resources/forms/<id>.json by hand.");
+            return;
+        }
+        List<String> ids = CustomizeFormDialog.forms(root);
+        if (ids.isEmpty()) {
+            host.note("This project has no form in resources/forms yet. Make one with Tools > Laravel Tools > Form from "
+                    + "PDF/DOCX.");
+            return;
+        }
+        Matcher m = Pattern.compile("^resources/forms/([\\w.-]+)\\.json$").matcher(host.editorRel(root));
+        CustomizeFormDialog.Request r = CustomizeFormDialog.show(ids, m.find() ? m.group(1) : lastForm, "the Copilot app");
+        if (r == null) {
+            return;
+        }
+        lastForm = r.id;
+        host.user("Form " + r.id + ": " + r.text);
+        host.running(true);
+        RP.post(() -> {
+            String path = "resources/forms/" + r.id + ".json";
+            try {
+                Path file = root.resolve(path);
+                String open = new NbIde().openText(file);
+                String text = (open != null ? open : Files.readString(file)).replace("\r\n", "\n");
+                Map<String, Object> form = Json.parseObjectOrNull(text.startsWith("\uFEFF") ? text.substring(1) : text);
+                if (form == null || !(form.get("sections") instanceof List)) {
+                    throw new IOException(path + " is not a valid form. Fix its JSON first.");
+                }
+                FormCustomizer.Result res = FormCustomizer.customize(host.copilotClient("Copilot customizes the form"),
+                        form, r.text, null, List.of(), 60_000, msg -> ui(() -> host.status(msg)));
+                if (res.changes.isEmpty()) {
+                    ui(() -> host.result(root, "Customize a form", "The form was not changed: it is already like that, or "
+                            + "Copilot did not find the field. Use the field's label or name, and ask for one thing at a "
+                            + "time.", res.notes, List.of(), List.of()));
+                    return;
+                }
+                String after = FormSchema.pretty(res.form);
+                List<Change> changes = List.of(Change.edit(path, text, after, String.join("; ", res.changes)));
+                ui(() -> host.result(root, "Customize a form (Copilot)", "Changes to " + path + ":\n- "
+                        + String.join("\n- ", res.changes), res.notes, changes, List.of()));
+            } catch (ChatClient.CancelledException ex) {
+                ui(() -> host.note("Stopped; the form is as it was."));
+            } catch (IOException | RuntimeException ex) {
+                ui(() -> host.note("Customize a form: " + ex.getMessage()));
+            } finally {
+                ui(() -> host.running(false));
+            }
+        });
+    }
+}

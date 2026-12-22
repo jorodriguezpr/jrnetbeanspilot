@@ -6,6 +6,27 @@
 
 # Changelog
 
+## 0.5.0 - 2026-12-22
+
+The Laravel tools of JR NetBeans AI Brain, without AI, and Copilot as the only AI.
+
+- **Tools → Laravel Tools** (and right-click → Laravel Tools), no AI needed:
+  - the Laravel experts: CRUD pages or an API, new fields, relationships, list tools, policies, factories and seeders, controller tests, reviews, automatic fixes, wrong route and view names, the version and upgrade check (`/expert ...` in the window);
+  - Generate from a Database Table;
+  - Duplicate a Tab and Duplicate a Page / Form;
+  - Form from PDF/DOCX with its Laravel pages;
+  - Fix the Last Laravel Error;
+  - Run Tests (asks first when the tests could touch the real database);
+  - Laravel Docs (offline);
+  - route, view, config, translation and column names in the editor, with Ctrl+click.
+
+  Results show in the Copilot Agent window, and changes go through its review, check and Undo.
+- **Copilot helps the Laravel tools when it is on**: the fields of a new entity, the rest of a longer request after a template, errors and failing tests the experts can't fix, refining and customizing forms.
+- **Templates first in Agent mode**: a request a template covers is made by the template first, without asking Copilot.
+- **Use Copilot** (Options, on by default): when off, the Copilot menus and actions are hidden, nothing is sent to Copilot, and the window becomes the Laravel tools' window.
+- **jrbtbrain removed**: this plugin uses only the Copilot app. For other AI providers, use JR NetBeans AI Brain.
+- **The privacy filter is now on by default for the Copilot app** (`on` / `off`; the old values `always` and `jrbtbrain` mean on).
+
 ## 0.4.0 - 2026-12-11
 
 Questions can now go to **jrbtbrain** instead of the Copilot app, and a **privacy filter** keeps personal data out.

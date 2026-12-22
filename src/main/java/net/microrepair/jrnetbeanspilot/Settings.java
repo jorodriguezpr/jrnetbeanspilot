@@ -47,29 +47,42 @@ public final class Settings {
     /** ask | always | never */
     public static String autoRestartCopilot() { return prefs().get("autoRestartCopilot", "ask"); }
 
-    // ---- where questions go
-    public static final String DEFAULT_JRBT_URL = "http://127.0.0.1:11435/v1";
-    public static final String DEFAULT_JRBT_MODEL = "glm-5.3-flash";
-    /** copilot = the Microsoft Copilot app; jrbtbrain = the jrbtbrain bridge (OpenAI-compatible, on this PC). */
-    public static String backend() { return "jrbtbrain".equals(prefs().get("backend", "copilot")) ? "jrbtbrain" : "copilot"; }
-    public static boolean useJrbt() { return "jrbtbrain".equals(backend()); }
-    public static void setBackend(String b) { prefs().put("backend", "jrbtbrain".equals(b) ? "jrbtbrain" : "copilot"); }
-    /** Name shown in the UI for the current backend. */
-    public static String backendName() { return useJrbt() ? "jrbtbrain" : "Copilot"; }
-    public static String jrbtUrl() { return prefs().get("jrbtUrl", DEFAULT_JRBT_URL); }
-    public static String jrbtModel() { return prefs().get("jrbtModel", DEFAULT_JRBT_MODEL); }
-    /** Project-file characters per question with jrbtbrain (no chat box limit; the phone link is the limit). */
-    public static int jrbtContextBudget() { return Math.max(2000, prefs().getInt("jrbtContextBudget", 40000)); }
-    /** Most characters of one jrbtbrain chat kept as history (older turns are dropped). */
-    public static int jrbtHistoryChars() { return Math.max(10000, prefs().getInt("jrbtHistoryChars", 150000)); }
+    // ---- 0.5.0: Copilot on/off and the Laravel tools
+    /** Copilot answers questions and helps the Laravel tools; off = only the Laravel tools without AI. On by default. */
+    public static boolean copilotEnabled() { return prefs().getBoolean("copilotEnabled", true); }
+    /** Shown when a Copilot feature is used while Copilot is off. */
+    public static final String COPILOT_OFF = "Copilot is off. Turn it on in Tools > Options > Miscellaneous > Copilot App "
+            + "(\"Use Copilot\").";
+    /** The plugin's folder outside NetBeans (the Copilot bridge script, the downloaded Laravel docs). */
+    public static java.nio.file.Path localDir() {
+        String base = System.getenv("LOCALAPPDATA");
+        return base == null || base.isBlank() ? java.nio.file.Path.of(System.getProperty("user.home"), ".jrnetbeanspilot")
+                : java.nio.file.Path.of(base, "jrnetbeanspilot");
+    }
+
+    /** Data kept in the NetBeans user folder (database structures read for the Laravel tools). */
+    public static java.nio.file.Path dataDir() {
+        String u = System.getProperty("netbeans.user");
+        return (u == null || u.isBlank() ? localDir() : java.nio.file.Path.of(u, "var")).resolve("jrnetbeanspilot");
+    }
+
+    static {
+        // the downloaded Laravel documentation (Tools > Laravel Tools > Laravel Docs)
+        net.microrepair.jrnetbeanspilot.laravel.LaravelDocs.setBase(localDir());
+    }
+
+    /** Agent mode: a Laravel template makes what it covers (CRUD, field, relationship...) before Copilot is asked. */
+    public static boolean templatesFirst() { return prefs().getBoolean("templatesFirst", true); }
+    /** Laravel names in the editor (completion, Ctrl+click). */
+    public static boolean laravelEditor() { return prefs().getBoolean("laravelEditor", true); }
 
     // ---- privacy filter
-    /** jrbtbrain = filter what goes to jrbtbrain; always = also for the Copilot app; off. */
-    public static String privacyFilter() { return prefs().get("privacyFilter", "jrbtbrain"); }
-    public static boolean privacyActive() {
-        String m = privacyFilter();
-        return "always".equals(m) || ("jrbtbrain".equals(m) && useJrbt());
-    }
+    /**
+     * on = only code goes to the Copilot app (data files left out, private values replaced); off. On by default
+     * (0.5.0; the old values "always" and "jrbtbrain" mean on).
+     */
+    public static String privacyFilter() { return "off".equals(prefs().get("privacyFilter", "on")) ? "off" : "on"; }
+    public static boolean privacyActive() { return "on".equals(privacyFilter()); }
     /** When private data is found: redact (send with placeholders) | ask (show what and confirm) | block (do not send). */
     public static String privacyFound() { return prefs().get("privacyFound", "redact"); }
     /** Extra private words/names, one per line (patients, clients, company names...). */
@@ -78,7 +91,7 @@ public final class Settings {
     // ---- Copilot Agent panel
     /** Most characters of project files sent with one question (Copilot's chat box has a limit). */
     public static int contextBudget() {
-        return useJrbt() ? jrbtContextBudget() : Math.max(2000, prefs().getInt("contextBudget", 18000));
+        return Math.max(2000, prefs().getInt("contextBudget", 18000));
     }
     /** How many related files are found (and pre-ticked) for the working file. */
     public static int maxRelatedFiles() { return Math.max(0, prefs().getInt("maxRelatedFiles", 8)); }

@@ -20,7 +20,6 @@
 package net.microrepair.jrnetbeanspilot.actions;
 
 import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import net.microrepair.jrnetbeanspilot.Pilot;
 import org.openide.awt.ActionID;
 import org.openide.awt.ActionReference;
@@ -28,14 +27,18 @@ import org.openide.awt.ActionReferences;
 import org.openide.awt.ActionRegistration;
 
 @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.actions.InsertLastAction")
-@ActionRegistration(displayName = "Insert Last Answer's Code Again")
+@ActionRegistration(displayName = "Insert Last Answer's Code Again", lazy = false)
 @ActionReferences({
     @ActionReference(path = "Menu/Tools/Copilot App", position = 300)
 })
-public final class InsertLastAction implements ActionListener {
+public final class InsertLastAction extends CopilotAction {
+
+    public InsertLastAction() {
+        super("Insert Last Answer's Code Again");
+    }
 
     @Override
-    public void actionPerformed(ActionEvent e) {
+    protected void run(ActionEvent e) {
         Pilot.insertLast();
     }
 }

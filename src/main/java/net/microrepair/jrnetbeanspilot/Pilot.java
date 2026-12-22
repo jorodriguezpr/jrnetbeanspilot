@@ -147,11 +147,6 @@ public final class Pilot {
     }
 
     public static void newChat() {
-        if (Settings.useJrbt()) {
-            resetConversation();
-            status("jrbtbrain: new chat started.");
-            return;
-        }
         RP.post(() -> withProgress("Starting a new chat", h -> {
             if (ensureReady(h)) {
                 resetConversation();
@@ -169,20 +164,6 @@ public final class Pilot {
     }
 
     public static void checkStatus() {
-        if (Settings.useJrbt()) {
-            RP.post(() -> withProgress("Checking jrbtbrain", h -> {
-                List<String> models = JrbtClient.models(Settings.jrbtUrl());
-                boolean has = models.contains(Settings.jrbtModel());
-                String msg = "The jrbtbrain bridge answers at " + JrbtClient.v1(Settings.jrbtUrl()) + ".\nModels: "
-                        + (models.isEmpty() ? "(none listed)" : String.join(", ", models))
-                        + (has ? "\nThe chosen model " + Settings.jrbtModel() + " is available - ready."
-                                : "\nThe chosen model " + Settings.jrbtModel() + " is NOT in the list: pick one in Tools > Options.")
-                        + "\nPrivacy filter: " + (Settings.privacyActive() ? "on (" + Settings.privacyFound() + ")" : "OFF");
-                DialogDisplayer.getDefault().notify(new NotifyDescriptor.Message(msg,
-                        has ? NotifyDescriptor.INFORMATION_MESSAGE : NotifyDescriptor.WARNING_MESSAGE));
-            }));
-            return;
-        }
         RP.post(() -> withProgress("Checking Copilot", h -> {
             Map<String, Object> st = Bridge.run("status", List.of(), Settings.copilotExe(), null, h.bridge);
             boolean running = Boolean.TRUE.equals(st.get("running"));
@@ -219,26 +200,16 @@ public final class Pilot {
 
     /** Placeholders of the current chat (real values stay on this PC). */
     private static final PrivacyGuard.Vault VAULT = new PrivacyGuard.Vault();
-    private static volatile JrbtClient jrbt;
     /** Set by the agent window: the last privacy summary, shown in its transcript. */
     static volatile java.util.function.Consumer<String> privacyListener;
 
-    private static synchronized JrbtClient jrbt() {
-        if (jrbt == null) {
-            jrbt = new JrbtClient(Settings.jrbtHistoryChars());
-        }
-        return jrbt;
-    }
-
-    /** Forget the jrbtbrain history and the placeholders (a new chat). */
+    /** Forget the placeholders (a new chat). */
     static void resetConversation() {
-        jrbt().reset();
         VAULT.clear();
     }
 
-    /** One question to the chosen AI (Copilot must be ready when it is the Copilot app). */
+    /** One question to the Copilot app (it must be ready). */
     private static Answer bridgeAsk(String prompt, boolean newChat, Progress h) throws Exception {
-        boolean useJrbt = Settings.useJrbt();
         if (newChat) {
             resetConversation();
         }
@@ -251,18 +222,12 @@ public final class Pilot {
             }
         }
         log("\n=== " + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")) + " question to "
-                + (useJrbt ? "jrbtbrain (" + Settings.jrbtModel() + ")" : "the Copilot app") + " ("
+                + "the Copilot app ("
                 + sent.length() + " chars" + (guarded ? ", privacy filter on" : "") + ") ===\n" + sent);
         String text;
         List<Block> blocks;
         double secs;
-        long t0 = System.currentTimeMillis();
-        if (useJrbt) {
-            text = jrbt().ask(Settings.jrbtUrl(), Settings.jrbtModel(), sent, Settings.timeoutSeconds(), h::progress, h.bridge)
-                    .replace("\r\n", "\n");
-            blocks = CodeText.extractFencedBlocks(text);
-            secs = (System.currentTimeMillis() - t0) / 1000.0;
-        } else {
+        {
             Path promptFile = Files.createTempFile("jrnetbeanspilot-", ".txt");
             try {
                 Files.writeString(promptFile, sent, StandardCharsets.UTF_8);
@@ -375,6 +340,47 @@ public final class Pilot {
         return true;
     }
 
+    /**
+     * 0.5.0: one question for the Laravel tools, waiting for the answer (not on the EDT): progress bar with Cancel.
+     * Throws when Copilot is off, busy, not ready or the question failed.
+     */
+    static Answer askBlocking(String title, String prompt, boolean newChat) throws java.io.IOException {
+        if (!Settings.copilotEnabled()) {
+            throw new java.io.IOException(Settings.COPILOT_OFF);
+        }
+        if (SwingUtilities.isEventDispatchThread()) {
+            throw new IllegalStateException("not on the EDT");
+        }
+        if (!BUSY.compareAndSet(false, true)) {
+            throw new java.io.IOException("A Copilot question is already running; try again when it is answered.");
+        }
+        Progress h = new Progress(title);
+        running = h;
+        try {
+            h.handle.start();
+            h.handle.switchToIndeterminate();
+            if (!ensureReady(h)) {
+                throw new net.microrepair.jrnetbeanspilot.laravel.ChatClient.CancelledException();
+            }
+            return bridgeAsk(prompt, newChat, h);
+        } catch (Bridge.BridgeException e) {
+            if ("CANCELLED".equals(e.code)) {
+                throw new net.microrepair.jrnetbeanspilot.laravel.ChatClient.CancelledException();
+            }
+            log("ERROR " + e.code + ": " + e.getMessage());
+            throw new java.io.IOException("Copilot App: " + e.getMessage(), e);
+        } catch (java.io.IOException e) {
+            throw e;
+        } catch (Exception e) {
+            log("ERROR: " + e);
+            throw new java.io.IOException("Copilot App: " + e.getMessage(), e);
+        } finally {
+            h.finish();
+            running = null;
+            BUSY.set(false);
+        }
+    }
+
     /** Cancel the running question (if any). */
     static void cancelRunning() {
         Progress p = running;
@@ -389,11 +395,6 @@ public final class Pilot {
 
     /** Start a new Copilot chat (for the agent panel); {@code onEnd} runs on the EDT. */
     static void newChatForAgent(Runnable onEnd) {
-        if (Settings.useJrbt()) {
-            resetConversation();
-            SwingUtilities.invokeLater(onEnd);
-            return;
-        }
         RP.post(() -> {
             try {
                 withProgress("Starting a new chat", h -> {
@@ -411,9 +412,6 @@ public final class Pilot {
 
     /** Make sure Copilot runs with accessibility; may ask to (re)start it. False = user cancelled. */
     private static boolean ensureReady(Progress h) throws Bridge.BridgeException {
-        if (Settings.useJrbt()) {
-            return true; // an HTTP endpoint: a clear error comes back when the bridge is not running
-        }
         Map<String, Object> st = Bridge.run("status", List.of(), Settings.copilotExe(), null, h.bridge);
         boolean running = Boolean.TRUE.equals(st.get("running"));
         if (running && Boolean.TRUE.equals(st.get("accessible"))) {
@@ -447,7 +445,7 @@ public final class Pilot {
         private boolean finished;
 
         Progress(String title) {
-            handle = ProgressHandle.createHandle((Settings.useJrbt() ? "jrbtbrain: " : "Copilot App: ") + title, () -> {
+            handle = ProgressHandle.createHandle("Copilot App: " + title, () -> {
                 bridge.cancel();
                 return true;
             });
@@ -487,7 +485,7 @@ public final class Pilot {
             if (!"CANCELLED".equals(e.code)) {
                 log("ERROR " + e.code + ": " + e.getMessage());
                 DialogDisplayer.getDefault().notifyLater(new NotifyDescriptor.Message(
-                        (Settings.useJrbt() ? "jrbtbrain: " : "Copilot App: ") + e.getMessage() + "\n\n(" + e.code + " - details in Window > Output > Copilot App)",
+                        "Copilot App: " + e.getMessage() + "\n\n(" + e.code + " - details in Window > Output > Copilot App)",
                         NotifyDescriptor.ERROR_MESSAGE));
             } else {
                 log("Cancelled.");

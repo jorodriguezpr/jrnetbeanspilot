@@ -20,7 +20,6 @@
 package net.microrepair.jrnetbeanspilot.actions;
 
 import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import java.util.List;
 import net.microrepair.jrnetbeanspilot.AgentTopComponent;
 import org.openide.awt.ActionID;
@@ -29,12 +28,16 @@ import org.openide.awt.ActionRegistration;
 
 /** Editor right-click > Copilot Agent > Add Comments (the selection, or the whole file). */
 @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.actions.AgentCommentAction")
-@ActionRegistration(displayName = "Add Comments")
+@ActionRegistration(displayName = "Add Comments", lazy = false)
 @ActionReference(path = "Editors/Popup/Copilot Agent", position = 200)
-public final class AgentCommentAction implements ActionListener {
+public final class AgentCommentAction extends CopilotAction {
+
+    public AgentCommentAction() {
+        super("Add Comments");
+    }
 
     @Override
-    public void actionPerformed(ActionEvent e) {
+    protected void run(ActionEvent e) {
         AgentTopComponent.quick("Add clear comments to the selected code (or, without a selection, the file I am working on): PHPDoc/docblocks for classes and methods and short inline comments where the logic is not obvious. Do not change its behavior.", true, List.of());
     }
 }

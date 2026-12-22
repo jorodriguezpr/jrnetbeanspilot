@@ -59,7 +59,7 @@ public final class Bridge {
         private volatile boolean cancelled;
         private volatile Runnable onCancel;
 
-        /** Something else to stop on cancel (the jrbtbrain HTTP stream); runs at once when already cancelled. */
+        /** Something else to stop on cancel; runs at once when already cancelled. */
         public void onCancel(Runnable r) {
             onCancel = r;
             if (cancelled && r != null) {

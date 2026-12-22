@@ -20,7 +20,6 @@
 package net.microrepair.jrnetbeanspilot.actions;
 
 import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import net.microrepair.jrnetbeanspilot.Pilot;
 import org.openide.awt.ActionID;
 import org.openide.awt.ActionReference;
@@ -28,16 +27,20 @@ import org.openide.awt.ActionReferences;
 import org.openide.awt.ActionRegistration;
 
 @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.actions.ExplainAction")
-@ActionRegistration(displayName = "Ask Copilot and Show the Answer...")
+@ActionRegistration(displayName = "Ask Copilot and Show the Answer...", lazy = false)
 @ActionReferences({
     @ActionReference(path = "Menu/Tools/Copilot App", position = 200),
     @ActionReference(path = "Editors/Popup", position = 4110, separatorAfter = 4120),
     @ActionReference(path = "Shortcuts", name = "DOS-E")
 })
-public final class ExplainAction implements ActionListener {
+public final class ExplainAction extends CopilotAction {
+
+    public ExplainAction() {
+        super("Ask Copilot and Show the Answer...");
+    }
 
     @Override
-    public void actionPerformed(ActionEvent e) {
+    protected void run(ActionEvent e) {
         Pilot.ask(false);
     }
 }

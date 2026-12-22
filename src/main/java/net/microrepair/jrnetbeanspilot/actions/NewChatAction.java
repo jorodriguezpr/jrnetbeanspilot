@@ -20,7 +20,6 @@
 package net.microrepair.jrnetbeanspilot.actions;
 
 import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import net.microrepair.jrnetbeanspilot.Pilot;
 import org.openide.awt.ActionID;
 import org.openide.awt.ActionReference;
@@ -28,14 +27,18 @@ import org.openide.awt.ActionReferences;
 import org.openide.awt.ActionRegistration;
 
 @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.actions.NewChatAction")
-@ActionRegistration(displayName = "Start a New Copilot Chat")
+@ActionRegistration(displayName = "Start a New Copilot Chat", lazy = false)
 @ActionReferences({
     @ActionReference(path = "Menu/Tools/Copilot App", position = 400)
 })
-public final class NewChatAction implements ActionListener {
+public final class NewChatAction extends CopilotAction {
+
+    public NewChatAction() {
+        super("Start a New Copilot Chat");
+    }
 
     @Override
-    public void actionPerformed(ActionEvent e) {
+    protected void run(ActionEvent e) {
         Pilot.newChat();
     }
 }
