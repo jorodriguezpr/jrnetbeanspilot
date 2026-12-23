@@ -153,6 +153,11 @@ In Agent mode, a request a template covers (CRUD, field, relationship, list, pol
 - **Laravel Aire forms**: pages written with `{{ Aire::open()... }}`, `{{ Aire::input(...) }}` and `<x-aire::input ... />` open as parts.
   - Their route, `bind`, ids, classes and the modifiers the builder doesn't change (`groupClass`, `variant` ...) are kept.
   - New parts can be written as Aire or as plain HTML: choose this for the page in the Page tab, and per part in the Part tab.
+- **Tabs and includes in existing pages**: Bootstrap tabs are read as one tabs part, also when their header (`data-bs-toggle="tab"` or `"pill"` links) is in another place than the panes, such as the card's header.
+  - Each tab keeps its pane id, link id, icon and classes, and the Duplicate a Tab BEGIN / END comments stay with their tab.
+  - `@include('view', [...])` lines become include parts that show the included file's parts on the page (its Aire forms too). Double-click one to edit that file in the builder.
+  - Wrappers with their own classes (cards, card headers, flex rows ...) are kept as written.
+  - Blade code parts are drawn as the HTML they hold.
 - **App (live)**: next to Design, shows the page from your running app with its real CSS, JavaScript and data. The address comes from APP_URL and can be changed. With Live on, the app reloads after each change; for a page written by hand, Live asks first, and Undo is in NetBeans.
 - **JavaScript**: each button, form and field shows the scripts connected to it (⚡ on the page; details in the Part tab), with Open to see the handler in NetBeans. The builder finds:
   - inline `onclick`, `onsubmit` and `onchange`, Alpine `@click` and Livewire `wire:click`;

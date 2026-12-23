@@ -403,6 +403,7 @@ public final class BladeImporter {
         String keep = src;
         src = aireMarks(blank(original, content), content);
         collectLabels(root);
+        collectTabs(root);
         List<Object> items = convert(root.kids, false, "");
         src = keep;
         Map<String, Object> d = new LinkedHashMap<>();
@@ -586,10 +587,10 @@ public final class BladeImporter {
                 return t;
             }
         }
-        m = Pattern.compile("(?s)<h[12][^>]*>(.*?)</h[12]>").matcher(s);
+        m = Pattern.compile("(?s)<h([1-4])[^>]*>(.*?)</h\\1>").matcher(s);
         m.region(content[0], content[1]);
-        if (m.find()) {
-            String t = clean(m.group(1));
+        while (m.find()) {
+            String t = clean(m.group(2));
             if (!t.isEmpty()) {
                 return t;
             }
@@ -636,6 +637,10 @@ public final class BladeImporter {
         List<Object> out = new ArrayList<>();
         StringBuilder raw = new StringBuilder();
         for (Node n : kids) {
+            if (n.text() && src.substring(n.start, n.end).contains("@include")) {
+                includes(n, out, raw);
+                continue;
+            }
             List<Object> parts = part(n, inForm, labelText);
             if (parts == null) {
                 String piece = n.text() ? src.substring(n.start, n.end) : slice(n);
@@ -650,6 +655,222 @@ public final class BladeImporter {
         }
         flushRaw(out, raw);
         return group(out);
+    }
+
+    private static final Pattern INCLUDE = Pattern.compile("@include(If)?\\s*\\(");
+
+    /** A text with @include('view', [...]) lines: include parts, the rest as code. */
+    private void includes(Node n, List<Object> out, StringBuilder raw) {
+        String t = src.substring(n.start, n.end);
+        Matcher m = INCLUDE.matcher(t);
+        int at = 0;
+        while (m.find(at)) {
+            int[] end = new int[1];
+            List<String> args = Aire.args(t, m.end() - 1, end);
+            String view = args == null || args.isEmpty() ? null : Aire.str(args.get(0));
+            if (view == null || !view.matches("[\\w.\\-:/]+")) {
+                raw.append(t, at, m.end());
+                at = m.end();
+                continue;
+            }
+            raw.append(t, at, m.start());
+            flushRaw(out, raw);
+            out.add(Json.obj("type", "include", "view", view, "directive", t.substring(m.start(), end[0])));
+            at = end[0];
+        }
+        String rest = t.substring(at);
+        if (!rest.isBlank() || raw.length() > 0) {
+            raw.append(rest);
+        }
+    }
+
+    // ---------------------------------------------------------------- tabs
+
+    /** Pane id -> the link that shows it (data-bs-toggle / data-toggle = tab or pill). */
+    private final Map<String, Node> tabLinks = new HashMap<>();
+    /** A .tab-content element -> the id of its tabs part. */
+    private final Map<Node, String> tabContents = new HashMap<>();
+    /** A tab header element (ul.nav ...) -> the id of the tabs part it belongs to. */
+    private final Map<Node, String> tabNavs = new HashMap<>();
+    /** Headers that are next to their panes (written by the tabs part itself). */
+    private final Set<Node> navTogether = new HashSet<>();
+    private final Map<String, Node> navOfTabs = new HashMap<>();
+
+    private static String toggle(Node n) {
+        String v = n.attr("data-bs-toggle").isEmpty() ? n.attr("data-toggle") : n.attr("data-bs-toggle");
+        return v.equals("tab") || v.equals("pill") ? v : "";
+    }
+
+    private static String target(Node n) {
+        String t = !n.attr("data-bs-target").isEmpty() ? n.attr("data-bs-target") : !n.attr("data-target").isEmpty()
+                ? n.attr("data-target") : n.attr("href");
+        return t.startsWith("#") && t.length() > 1 ? t.substring(1) : "";
+    }
+
+    private void collectTabs(Node root) {
+        List<Node> contents = new ArrayList<>();
+        walkTabs(root, contents);
+        for (Node c : contents) {
+            Node firstLink = null;
+            for (Node k : c.kids) {
+                if (!k.text() && k.cls().matches("(^|.*\\s)tab-pane(\\s.*|$)") && tabLinks.containsKey(k.attr("id"))) {
+                    firstLink = tabLinks.get(k.attr("id"));
+                    break;
+                }
+            }
+            if (firstLink == null) {
+                continue;
+            }
+            String id = "tabs-" + Design.slug(target(firstLink), "-");
+            tabContents.put(c, id);
+            for (Node a = firstLink.parent; a != null; a = a.parent) {
+                if (a.tag != null && !a.tag.equals("li") && (a.cls().matches("(^|.*\\s)nav(\\s.*|$)|.*nav-(tabs|pills).*")
+                        || a.attr("role").equals("tablist"))) {
+                    tabNavs.put(a, id);
+                    navOfTabs.put(id, a);
+                    if (a.parent == c.parent) {
+                        navTogether.add(a);
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    private void walkTabs(Node n, List<Node> contents) {
+        for (Node k : n.kids) {
+            if (k.text()) {
+                continue;
+            }
+            if (!toggle(k).isEmpty() && !target(k).isEmpty()) {
+                tabLinks.put(target(k), k);
+            }
+            if (k.cls().matches("(^|.*\\s)tab-content(\\s.*|$)")) {
+                contents.add(k);
+            }
+            walkTabs(k, contents);
+        }
+    }
+
+    /** The tabs part of a .tab-content element and the header that goes with it. */
+    private List<Object> tabs(Node content, boolean inForm) {
+        String id = tabContents.get(content);
+        Node nav = navOfTabs.get(id);
+        Map<String, Object> t = new LinkedHashMap<>();
+        t.put("type", "tabs");
+        t.put("id", id);
+        t.put("content_open", orig.substring(content.start, content.innerStart));
+        if (nav != null) {
+            t.put("nav_open", orig.substring(nav.start, nav.innerStart));
+            if (!navTogether.contains(nav)) {
+                t.put("nav", "separate");
+            }
+        }
+        List<Object> kids = new ArrayList<>();
+        for (Node pane : content.kids) {
+            if (pane.text() || !pane.cls().matches("(^|.*\\s)tab-pane(\\s.*|$)")) {
+                continue;
+            }
+            String paneId = pane.attr("id");
+            Node link = tabLinks.get(paneId);
+            if (!t.containsKey("pane_class")) {
+                t.put("pane_class", pane.cls().replaceAll("\\s*\\b(show|active)\\b", "").strip());
+            }
+            Map<String, Object> tab = new LinkedHashMap<>();
+            tab.put("type", "tab");
+            tab.put("pane_id", paneId);
+            if (link != null) {
+                String inner = orig.substring(link.innerStart, Math.max(link.innerStart, link.innerEnd));
+                Matcher icon = Pattern.compile("^\\s*(<(i|span)\\b[^>]*>\\s*</\\2>)").matcher(inner);
+                if (icon.find()) {
+                    tab.put("icon", icon.group(1));
+                }
+                tab.put("title", clean(inner));
+                if (!link.attr("id").isEmpty()) {
+                    tab.put("link_id", link.attr("id"));
+                }
+                if (!t.containsKey("link_tag")) {
+                    t.put("link_tag", link.tag);
+                    t.put("toggle_attr", link.attr("data-bs-toggle").isEmpty() ? "data-toggle" : "data-bs-toggle");
+                    t.put("toggle", toggle(link));
+                    t.put("link_class", link.cls().replaceAll("\\s*\\bactive\\b", "").strip());
+                    if (link.parent != null && "li".equals(link.parent.tag)) {
+                        t.put("li_class", link.parent.cls());
+                    }
+                }
+            } else {
+                tab.put("title", Inflector.label(Design.slug(paneId, "_")));
+            }
+            tab.put("children", convert(pane.kids, inForm, ""));
+            kids.add(tab);
+        }
+        t.put("children", kids);
+        Map<String, Map<String, Object>> byPane = new HashMap<>();
+        for (Object o : kids) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> tab = (Map<String, Object>) o;
+            byPane.put(Json.str(tab, "pane_id", ""), tab);
+        }
+        if (nav != null) {
+            markers(nav, byPane, "nav", true);
+        }
+        markers(content, byPane, "pane", false);
+        return List.of(t);
+    }
+
+    private static final Pattern COMMENT = Pattern.compile("(?s)\\{\\{--.*?--\\}\\}");
+
+    /**
+     * Blade comments between the tabs (the BEGIN / END marks of Duplicate a Tab) stay with their tab: an END mark
+     * after the tab before it, the others before the next tab.
+     */
+    private void markers(Node parent, Map<String, Map<String, Object>> byPane, String kind, boolean header) {
+        Map<String, Object> prev = null;
+        int gapStart = parent.innerStart;
+        List<Node> els = new ArrayList<>();
+        for (Node k : parent.kids) {
+            if (!k.text()) {
+                els.add(k);
+            }
+        }
+        for (int i = 0; i <= els.size(); i++) {
+            Node el = i < els.size() ? els.get(i) : null;
+            int gapEnd = el == null ? Math.max(gapStart, parent.innerEnd) : el.start;
+            Map<String, Object> next = el == null ? null : byPane.get(header ? paneOf(el) : el.attr("id"));
+            Matcher m = COMMENT.matcher(orig.substring(gapStart, gapEnd));
+            while (m.find()) {
+                String c = m.group();
+                Map<String, Object> to = c.matches("(?s)\\{\\{--\\s*END\\b.*") && prev != null || next == null ? prev : next;
+                if (to == null) {
+                    continue;
+                }
+                String key = kind + (to == prev ? "_after" : "_before");
+                String old = Json.str(to, key, "");
+                to.put(key, old.isEmpty() ? c : old + "\n" + c);
+            }
+            if (el != null) {
+                if (next != null) {
+                    prev = next;
+                }
+                gapStart = el.end;
+            }
+        }
+    }
+
+    /** The pane a header element (li, a, button) shows. */
+    private static String paneOf(Node n) {
+        if (!toggle(n).isEmpty()) {
+            return target(n);
+        }
+        for (Node k : n.kids) {
+            if (!k.text()) {
+                String t = paneOf(k);
+                if (!t.isEmpty()) {
+                    return t;
+                }
+            }
+        }
+        return "";
     }
 
     private void flushRaw(List<Object> out, StringBuilder raw) {
@@ -724,6 +945,12 @@ public final class BladeImporter {
             Map<String, Object> f = Aire.component(tag, n.attrs);
             return f == null ? null : List.of(f);
         }
+        if (tabContents.containsKey(n)) {
+            return tabs(n, inForm);
+        }
+        if (tabNavs.containsKey(n)) {
+            return navTogether.contains(n) ? List.of() : List.of(Json.obj("type", "tabnav", "for", tabNavs.get(n)));
+        }
         switch (tag) {
             case "form": {
                 Map<String, Object> f = Json.obj("type", "form");
@@ -762,7 +989,14 @@ public final class BladeImporter {
                     return null;
                 }
                 int level = Math.min(4, tag.charAt(1) - '0');
-                return List.of(Json.obj("type", "heading", "text", t, "level", level));
+                Map<String, Object> h = Json.obj("type", "heading", "text", t, "level", level);
+                Matcher icon = Pattern.compile("^\\s*(<(i|span)\\b[^>]*>\\s*</\\2>)").matcher(orig.substring(n.innerStart,
+                        Math.max(n.innerStart, n.innerEnd)));
+                if (icon.find()) {
+                    h.put("icon", icon.group(1));
+                }
+                keepAttrs(h, n, Set.of());
+                return List.of(h);
             }
             case "p": case "small": {
                 String t = clean(inner(n));
@@ -816,7 +1050,7 @@ public final class BladeImporter {
             }
             default:
         }
-        if (tag.equals("fieldset") || BLOCKS.contains(tag) && cls.matches("(^|.*\\s)card(\\s.*|$)")) {
+        if (tag.equals("fieldset") || BLOCKS.contains(tag) && cls.strip().equals("card") && n.attrs.size() == 1) {
             String title = "";
             List<Node> rest = new ArrayList<>();
             for (Node k : n.kids) {
@@ -843,7 +1077,8 @@ public final class BladeImporter {
             Matcher m = Pattern.compile("alert-(success|warning|danger|info)").matcher(cls);
             return List.of(Json.obj("type", "alert", "text", t, "style", m.find() ? m.group(1) : "info"));
         }
-        if (BLOCKS.contains(tag) && (cls.matches("(^|.*\\s)row(\\s.*|$)") || cls.contains("grid-cols"))) {
+        if (BLOCKS.contains(tag) && n.attrs.size() == 1 && (cls.strip().equals("row") || cls.contains("grid-cols")
+                && cls.strip().matches("grid( (sm:|md:|lg:|xl:)?(grid-cols-\\d+|gap-\\d+))*")) && plainCols(n)) {
             List<Object> cols = new ArrayList<>();
             List<Node> els = new ArrayList<>();
             for (Node k : n.kids) {
@@ -863,11 +1098,57 @@ public final class BladeImporter {
             }
             return List.of(Json.obj("type", "row", "children", cols));
         }
-        if (BLOCKS.contains(tag) && known(n) && n.attrs.keySet().stream().noneMatch(k -> k.startsWith("x-")
-                || k.startsWith("@") || k.startsWith(":") || k.startsWith("wire:") || k.startsWith("{{"))) {
-            return convert(n.kids, inForm, labelText); // a wrapper: its contents
+        if (BLOCKS.contains(tag) && known(n)) {
+            if (n.attrs.isEmpty() || fieldWrapper(n)) {
+                return convert(n.kids, inForm, labelText); // a bare wrapper: its contents
+            }
+            // a wrapper with its own classes or attributes: kept as written, around its parts
+            Map<String, Object> box = Json.obj("type", "box", "tag", tag);
+            keepAttrs(box, n, Set.of());
+            box.put("children", convert(n.kids, inForm, labelText));
+            return List.of(box);
         }
         return null;
+    }
+
+    /** A wrapper of one field (form-check, mb-3 ...): the builder writes the field's own wrapper. */
+    private static boolean fieldWrapper(Node n) {
+        int[] c = new int[2];
+        count(n, c);
+        return c[0] == 1 && c[1] == 0;
+    }
+
+    /** c[0] = fields, c[1] = other structure (forms, headings, tables, tabs, wrappers with fields). */
+    private static void count(Node n, int[] c) {
+        for (Node k : n.kids) {
+            if (k.text()) {
+                continue;
+            }
+            String t = k.tag;
+            if (t.equals("select") || t.equals("textarea") || t.equals("jraire") || t.startsWith("x-aire::")
+                    || t.equals("input") && !k.attr("type").equalsIgnoreCase("hidden")) {
+                c[0]++;
+            } else if (t.matches("form|h[1-6]|table|ul|ol|fieldset|jraireopen|button") || !toggle(k).isEmpty()
+                    || k.cls().matches("(^|.*\\s)tab-(content|pane)(\\s.*|$)")) {
+                c[1]++;
+            } else {
+                count(k, c);
+            }
+        }
+    }
+
+    /** Every child of a row is a plain column (only column classes): the row can be a row part. */
+    private static boolean plainCols(Node n) {
+        for (Node k : n.kids) {
+            if (k.text()) {
+                continue;
+            }
+            if (k.attrs.size() != 1 || !k.cls().strip().matches("((col|col-\\w+|col-\\w+-\\d+|col-\\d+|(sm:|md:|lg:|xl:)?"
+                    + "col-span-\\d+|space-y-\\d+)\\s*)+")) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static String style(String cls, String def) {
@@ -893,10 +1174,17 @@ public final class BladeImporter {
     }
 
     /** The node holds something the builder understands. */
-    private static boolean known(Node n) {
+    private boolean known(Node n) {
         for (Node k : n.kids) {
             if (k.text()) {
+                if (src.substring(k.start, k.end).contains("@include")) {
+                    return true;
+                }
                 continue;
+            }
+            if (k.tag.startsWith("jraire") || k.tag.startsWith("x-aire::") || !toggle(k).isEmpty()
+                    || k.cls().matches("(^|.*\\s)tab-(content|pane)(\\s.*|$)")) {
+                return true;
             }
             if (Set.of("form", "input", "select", "textarea", "label", "h1", "h2", "h3", "h4", "h5", "h6", "hr",
                     "fieldset", "button").contains(k.tag) || known(k)) {

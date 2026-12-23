@@ -385,6 +385,52 @@ public final class BuilderServer {
                 "aire", Aire.installed(p.read("composer.json")), "appUrl", appUrl());
     }
 
+    private final Map<String, Object[]> includeCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * The parts of the files the page includes (@include('view')), for the canvas: view -> {file, title, items}
+     * or {file, missing}. Includes inside includes too (3 levels, 40 files at most).
+     */
+    private void includes(LaravelProfile p, Map<String, Object> node, Map<String, Object> out, int depth) {
+        if (depth > 3) {
+            return;
+        }
+        for (Map<String, Object> n : Design.all(node)) {
+            if (!Design.type(n).equals("include") || out.size() >= 40) {
+                continue;
+            }
+            String view = Json.str(n, "view", "");
+            if (view.isEmpty() || out.containsKey(view)) {
+                continue;
+            }
+            String file = "resources/views/" + view.replace("::", "/").replace('.', '/') + ".blade.php";
+            Path f = root.resolve(file).normalize();
+            if (!f.startsWith(root) || !Files.isRegularFile(f)) {
+                out.put(view, Json.obj("file", file, "missing", true));
+                continue;
+            }
+            Map<String, Object> d;
+            try {
+                long time = Files.getLastModifiedTime(f).toMillis();
+                Object[] c = includeCache.get(file);
+                if (c != null && (long) c[0] == time) {
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> cached = (Map<String, Object>) c[1];
+                    d = cached;
+                } else {
+                    d = new BladeImporter(p).read(file.substring("resources/views/".length())).design;
+                    includeCache.put(file, new Object[] {time, d});
+                }
+            } catch (IOException | RuntimeException ex) {
+                out.put(view, Json.obj("file", file, "missing", true, "error", String.valueOf(ex.getMessage())));
+                continue;
+            }
+            out.put(view, Json.obj("file", file, "title", Json.str(d, "title", view), "items", d.get("items"),
+                    "fields", Design.fields(d).size()));
+            includes(p, d, out, depth + 1);
+        }
+    }
+
     /** APP_URL of the project's .env (or the address of php artisan serve). */
     private String appUrl() {
         try {
@@ -431,7 +477,13 @@ public final class BuilderServer {
         }
         String source = Json.str(d, "source_view", "");
         boolean handwritten = !source.isEmpty() && !p.read(source).isEmpty() && BladeWriter.madeBy(p.read(source)).isEmpty();
-        return Json.obj("js", js, "handwritten", handwritten, "design", d, "warnings", w, "files", files, "view", view,
+        Map<String, Object> inc = Json.obj();
+        try {
+            includes(p, d, inc, 0);
+        } catch (RuntimeException ex) {
+            // the page still builds without the included files
+        }
+        return Json.obj("includes", inc, "js", js, "handwritten", handwritten, "design", d, "warnings", w, "files", files, "view", view,
                 "blocked", blocked,
                 "css", new BladeWriter(p, css).css(), "live", liveTurn && liveViews.contains(PageWriter.viewPath(d)));
     }

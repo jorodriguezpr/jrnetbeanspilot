@@ -10,7 +10,7 @@
     var FIELD_TYPES = ['text', 'email', 'password', 'number', 'tel', 'url', 'date', 'time', 'datetime', 'textarea',
         'notes', 'select', 'multiselect', 'checkbox', 'checkboxes', 'radio', 'toggle', 'file', 'hidden', 'color'];
     var CHOICE = ['select', 'multiselect', 'checkboxes', 'radio'];
-    var CONTAINERS = ['form', 'card', 'row', 'col', 'tabs', 'tab', 'repeater'];
+    var CONTAINERS = ['form', 'card', 'row', 'col', 'tabs', 'tab', 'repeater', 'box'];
     var ROW_FIELDS = ['text', 'email', 'number', 'tel', 'url', 'date', 'time', 'datetime', 'select', 'checkbox', 'toggle',
         'hidden', 'color', 'textarea'];
     var opts3 = function () {
@@ -72,7 +72,8 @@
         date: 'Date', time: 'Time', datetime: 'Date and time', textarea: 'Text area', notes: 'Notes', select: 'Dropdown',
         multiselect: 'Multi-select', checkbox: 'Checkbox', checkboxes: 'Checkboxes', radio: 'Radio buttons', toggle: 'Switch',
         file: 'File upload', hidden: 'Hidden', color: 'Color', form: 'Form', card: 'Card', row: 'Columns', col: 'Column',
-        tabs: 'Tabs', tab: 'Tab', repeater: 'Line items', html: 'Blade code', heading: 'Heading', paragraph: 'Paragraph', divider: 'Divider', alert: 'Message box',
+        tabs: 'Tabs', tab: 'Tab', repeater: 'Line items', html: 'Blade code', box: 'Block', tabnav: 'Tab headers',
+        include: 'Include', heading: 'Heading', paragraph: 'Paragraph', divider: 'Divider', alert: 'Message box',
         table: 'Table', submit: 'Submit button', button: 'Button'};
 
     // ------------------------------------------------------------ state
@@ -425,6 +426,42 @@
             if (tabs[at]) {
                 el.appendChild(list(kids(tabs[at]), 'tab'));
             }
+        } else if (n.type === 'box') {
+            var bt = document.createElement('div');
+            bt.className = 'boxtag';
+            var cls = (n.attrs && n.attrs['class']) || '';
+            bt.textContent = '<' + (n.tag || 'div') + (n.attrs && n.attrs.id ? ' #' + n.attrs.id : '') + (cls ? ' .' + cls.split(/\s+/).slice(0, 4).join('.') : '') + '>';
+            el.appendChild(bt);
+            var bl = list(kids(n), 'box');
+            if (/(^|\s)(row|d-flex|flex|grid)(\s|$)/.test(cls)) {
+                bl.classList.add('boxrow');
+            }
+            el.appendChild(bl);
+            var span = /(?:^|\s)col(?:-\w+)?-(\d{1,2})(?:\s|$)/.exec(cls);
+            if (span) {
+                el.style.flexGrow = span[1];
+                el.style.flexBasis = '0';
+            }
+        } else if (n.type === 'include') {
+            el.classList.add('include-node');
+            var info = (lastPreview && lastPreview.includes && lastPreview.includes[n.view]) || null;
+            var it = document.createElement('div');
+            it.className = 'ctitle';
+            it.innerHTML = '<span class="muted">@include</span> ' + esc(n.view) + (info && info.missing ? ' <span class="req">(file not found)</span>'
+                : ' <span class="muted">\u00b7 double-click to edit this file</span>');
+            el.appendChild(it);
+            var body = document.createElement('div');
+            body.className = 'pv incbody';
+            if (info && info.items) {
+                body.appendChild(staticList(info.items, 0));
+            } else if (!info) {
+                body.textContent = 'Reading the included file ...';
+            }
+            el.appendChild(body);
+            el.addEventListener('dblclick', function (e) {
+                e.stopPropagation();
+                openInclude(n.view);
+            });
         } else if (n.type === 'repeater') {
             var rt = document.createElement('div');
             rt.className = 'ctitle';
@@ -457,6 +494,121 @@
 
     function jsLinks(id) {
         return (lastPreview && lastPreview.js && lastPreview.js.links && lastPreview.js.links[id]) || [];
+    }
+
+    /**
+     * Blade code drawn as the HTML it holds (scripts, event handlers and Blade left out: {{ }} shows as ...), with
+     * its code a click away. Only a look: the App tab shows the real page.
+     */
+    function rawHtml(code) {
+        var text = code.replace(/\{\{--[\s\S]*?--\}\}/g, '').replace(/\{!!?[\s\S]*?!?!?\}\}/g, '\u2026')
+            .replace(/\{\{[\s\S]*?\}\}/g, '\u2026').replace(/^\s*@\w+.*$/gm, '').replace(/@\w+\([^)]*\)/g, '');
+        var tpl = document.createElement('template');
+        tpl.innerHTML = text;
+        tpl.content.querySelectorAll('script, style, iframe, object, embed, link, meta, base, form').forEach(function (x) {
+            if (x.tagName === 'FORM') {
+                var div = document.createElement('div');
+                while (x.firstChild) {
+                    div.appendChild(x.firstChild);
+                }
+                x.replaceWith(div);
+            } else {
+                x.remove();
+            }
+        });
+        tpl.content.querySelectorAll('*').forEach(function (x) {
+            Array.prototype.slice.call(x.attributes).forEach(function (a) {
+                var nm = a.name.toLowerCase();
+                if (nm.indexOf('on') === 0 || nm === 'src' || nm === 'srcset' || nm === 'style' || nm.charAt(0) === '@'
+                    || nm.charAt(0) === ':' || nm.indexOf('x-') === 0 || nm.indexOf('wire:') === 0
+                    || nm === 'href' && /^\s*javascript:/i.test(a.value)) {
+                    x.removeAttribute(a.name);
+                }
+            });
+        });
+        var holder = document.createElement('div');
+        holder.appendChild(tpl.content);
+        var shown = holder.innerHTML.trim();
+        if (!shown.replace(/<[^>]*>/g, '').trim() && !/<(table|img|hr|input|select|button)/i.test(shown)) {
+            return '<pre class="code">' + esc(code) + '</pre>';
+        }
+        return '<div class="rawhtml" title="Blade code (drawn as HTML here). Its code is in the Part tab.">' + shown + '</div>';
+    }
+
+    /** The parts of an included file, as they look (not editable here: double-click the include to edit its file). */
+    function staticList(items, depth) {
+        var box = document.createElement('div');
+        (items || []).forEach(function (n) {
+            box.appendChild(staticNode(n, depth));
+        });
+        return box;
+    }
+
+    function staticNode(n, depth) {
+        var el = document.createElement('div');
+        el.className = 'snode';
+        var t = n.type;
+        if (t === 'tabs') {
+            var head = document.createElement('div');
+            head.className = 'tabhead';
+            var panes = [];
+            (n.children || []).forEach(function (tab, k) {
+                var h = document.createElement('span');
+                h.textContent = tab.title || 'Tab';
+                h.className = k === 0 ? 'on' : '';
+                var pane = staticList(tab.children, depth);
+                pane.hidden = k !== 0;
+                panes.push(pane);
+                h.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    head.querySelectorAll('span').forEach(function (x) { x.className = ''; });
+                    h.className = 'on';
+                    panes.forEach(function (p, i) { p.hidden = i !== k; });
+                });
+                head.appendChild(h);
+            });
+            el.appendChild(head);
+            panes.forEach(function (p) { el.appendChild(p); });
+        } else if (t === 'include') {
+            var info = lastPreview && lastPreview.includes && lastPreview.includes[n.view];
+            el.innerHTML = '<div class="muted" style="font-size:11px">@include ' + esc(n.view) + '</div>';
+            if (info && info.items && depth < 3) {
+                el.appendChild(staticList(info.items, depth + 1));
+            }
+        } else if (t === 'row' || t === 'box' && /(^|\s)(row|d-flex|flex)(\s|$)/.test((n.attrs && n.attrs['class']) || '')) {
+            el.className = 'snode srow';
+            (n.children || []).forEach(function (c) {
+                var ce = staticNode(c, depth);
+                var cls = (c.attrs && c.attrs['class']) || '';
+                var span = c.span || (/(?:^|\s)col(?:-\w+)?-(\d{1,2})(?:\s|$)/.exec(cls) || [])[1] || 6;
+                ce.style.flex = span + ' 1 0';
+                el.appendChild(ce);
+            });
+        } else if (CONTAINERS.indexOf(t) >= 0) {
+            if (t === 'form' || t === 'card') {
+                el.className = 'snode sbox' + (t === 'form' ? ' sform' : '');
+            }
+            if (t === 'card' && n.title) {
+                var ct = document.createElement('div');
+                ct.className = 'ctitle';
+                ct.textContent = n.title;
+                el.appendChild(ct);
+            }
+            el.appendChild(staticList(n.children, depth));
+        } else {
+            el.innerHTML = preview(n);
+        }
+        return el;
+    }
+
+    function openInclude(view) {
+        if (!confirmLose()) {
+            return;
+        }
+        api('import', {view: view.replace('::', '/').replace(/\./g, '/') + '.blade.php'}).then(function (r) {
+            setDesign(r.design, r.message);
+            dirty = false;
+        }).catch(fail);
     }
 
     function tool(text, title, fn, cls) {
@@ -540,7 +692,12 @@
             case 'divider':
                 return '<hr>';
             case 'html':
-                return '<pre class="code">' + esc(n.html || '') + '</pre>';
+                return rawHtml(n.html || '');
+            case 'tabnav':
+                var owner = find(n['for']);
+                return '<div class="tabnavpv">' + (owner ? kids(owner.node).map(function (t) {
+                    return '<span>' + esc(t.title || 'Tab') + '</span>';
+                }).join('') : '<span>tabs</span>') + '</div><div class="help">The headers of the tabs part (kept here, where the page has them).</div>';
             case 'alert':
                 return '<div class="alert ' + esc(n.style || 'info') + '" data-inline="text">' + esc(n.text) + '</div>';
             case 'submit':
@@ -993,6 +1150,24 @@
                 + 'the page\'s model, and a hasMany relation. Empty: the lines are saved as a list in one column.'});
         } else if (t === 'html') {
             prop(box, 'html', 'Blade code (written as it is)', 'area', n, {rows: 14});
+        } else if (t === 'include') {
+            prop(box, 'directive', 'Blade line', 'text', n, {note: 'Written as it is, for example @include(\'orders.filters\', [\'open\' => true])',
+                set: function (v) {
+                    n.directive = v;
+                    var m = /@include(?:If)?\s*\(\s*['"]([^'"]+)['"]/.exec(v);
+                    if (m) {
+                        n.view = m[1];
+                    }
+                }});
+            box.appendChild(actionButton('Edit the included file in the builder', function () { openInclude(n.view); }));
+        } else if (t === 'box') {
+            prop(box, 'tag', 'Element', 'text', n, {note: 'The page\'s own element (div, section ...), kept with its attributes.'});
+            advanced(box, n);
+        } else if (t === 'tabnav') {
+            var p0 = document.createElement('p');
+            p0.className = 'muted';
+            p0.textContent = 'The headers of a tabs part, kept where the page has them. Change the tabs (titles, order) on the tabs part.';
+            box.appendChild(p0);
         } else if (t === 'form') {
             prop(box, 'success', 'Message after saving', 'text', n, {note: 'Default: Saved.'});
             if ((design.kind || 'page') === 'page') {
@@ -1355,7 +1530,9 @@
                 + (d.route || '').replace(/^.*\//, '') : d.route)) + '<span class="badge">'
                 + kindName + '</span>';
             fillCodeFiles(r.files || []);
-            var linkSig = JSON.stringify((r.js && r.js.links) || {});
+            var linkSig = JSON.stringify((r.js && r.js.links) || {}) + JSON.stringify(Object.keys(r.includes || {}).map(function (k) {
+                return k + ':' + (r.includes[k].fields || 0) + ':' + (r.includes[k].missing ? 1 : 0);
+            }));
             if (linkSig !== lastLinkSig) {
                 lastLinkSig = linkSig;
                 render();

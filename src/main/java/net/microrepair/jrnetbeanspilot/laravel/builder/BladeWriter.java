@@ -440,7 +440,8 @@ public final class BladeWriter {
         }
         Map<String, Object> attrs = (Map<String, Object>) a;
         Matcher m = Pattern.compile(what.equals("form") ? "<form\\b" : what.equals("button") ? "<(button|a)\\b"
-                : "<input\\b(?![^>]*type=\"hidden\")|<select\\b|<textarea\\b").matcher(html);
+                : what.equals("field") ? "<input\\b(?![^>]*type=\"hidden\")|<select\\b|<textarea\\b" : "<" + what + "\\b")
+                .matcher(html);
         if (!m.find()) {
             return html;
         }
@@ -1002,7 +1003,9 @@ public final class BladeWriter {
                         ? "text-lg font-semibold text-gray-900" : "font-semibold text-gray-900")
                         : css.equals("bootstrap") ? (level == 1 ? "h3 mb-3" : level == 2 ? "h4 mt-3" : level == 3 ? "h5 mt-3"
                         : "h6 mt-3") : "";
-                return "<h" + level + Ui.cls(c) + ">" + text(Json.str(n, "text", "")) + "</h" + level + ">\n";
+                String icon = Json.str(n, "icon", "");
+                return withAttrs("<h" + level + Ui.cls(c) + ">" + (icon.isEmpty() ? "" : icon + " ") + text(Json.str(n, "text", ""))
+                        + "</h" + level + ">\n", n, "h" + level);
             }
             case "paragraph":
                 return "<p" + Ui.cls(css.equals("tailwind") ? "text-sm text-gray-600" : css.equals("bootstrap")
@@ -1013,6 +1016,16 @@ public final class BladeWriter {
                 return "<div" + Ui.cls(alertClass(Json.str(n, "style", "info"))) + " role=\"alert\">"
                         + text(Json.str(n, "text", "")) + "</div>\n";
             case "table": return table(n);
+            case "box": return box(n);
+            case "include": return Json.str(n, "directive", "@include('" + Json.str(n, "view", "") + "')") + "\n";
+            case "tabnav": {
+                for (Map<String, Object> x : Design.all(design)) {
+                    if (Design.type(x).equals("tabs") && Json.str(x, "id", "").equals(Json.str(n, "for", ""))) {
+                        return tabNav(x);
+                    }
+                }
+                return "";
+            }
             case "html": return Json.str(n, "html", "").stripTrailing() + "\n";
             case Design.REPEATER: return repeater(n);
             default: return "";
@@ -1241,7 +1254,84 @@ public final class BladeWriter {
         return b.append("</div>\n").toString();
     }
 
+    /** An element read from the page, as written, around its parts. */
+    @SuppressWarnings("unchecked")
+    private String box(Map<String, Object> n) {
+        String tag = Json.str(n, "tag", "div");
+        String open = withAttrs("<" + tag + ">", n, tag);
+        return open + "\n" + indent(nodes(Design.children(n)), 4) + "</" + tag + ">\n";
+    }
+
+    /** Tabs read from a page keep its markup: its header element, link style, ids, icons and pane classes. */
+    private static boolean pageTabs(Map<String, Object> n) {
+        return n.containsKey("content_open") || n.containsKey("nav_open");
+    }
+
+    private static String paneId(Map<String, Object> tabs, Map<String, Object> tab) {
+        String id = Json.str(tab, "pane_id", "");
+        return id.isEmpty() ? Json.str(tabs, "id", "tabs") + "-" + Json.str(tab, "id", "tab") : id;
+    }
+
+    /** The tab header of a tabs part (also where it was, apart from the panes). */
+    private String tabNav(Map<String, Object> n) {
+        String open = Json.str(n, "nav_open", "<ul class=\"nav nav-tabs\" role=\"tablist\">");
+        Matcher tm = Pattern.compile("^<([\\w\\-]+)").matcher(open);
+        String tag = tm.find() ? tm.group(1) : "ul";
+        String linkTag = Json.str(n, "link_tag", "a");
+        String toggleAttr = Json.str(n, "toggle_attr", "data-bs-toggle");
+        String toggle = Json.str(n, "toggle", "tab");
+        String linkClass = Json.str(n, "link_class", "nav-link");
+        String liClass = Json.str(n, "li_class", tag.equals("ul") || tag.equals("ol") ? "nav-item" : "");
+        StringBuilder b = new StringBuilder(open).append("\n");
+        List<Map<String, Object>> tabs = Design.children(n);
+        for (int k = 0; k < tabs.size(); k++) {
+            Map<String, Object> t = tabs.get(k);
+            String pane = paneId(n, t);
+            String linkId = Json.str(t, "link_id", pane + "-tab");
+            String icon = Json.str(t, "icon", "");
+            String link = "<" + linkTag + " class=\"" + (linkClass + (k == 0 ? " active" : "")).strip() + "\" id=\"" + linkId
+                    + "\" " + toggleAttr + "=\"" + toggle + "\" " + (linkTag.equals("a") ? "href=\"#" + pane + "\""
+                    : "type=\"button\" " + toggleAttr.replace("toggle", "target") + "=\"#" + pane + "\"") + ">"
+                    + (icon.isEmpty() ? "" : "\n    " + icon + "\n    ") + text(Json.str(t, "title", "Tab " + (k + 1)))
+                    + (icon.isEmpty() ? "" : "\n") + "</" + linkTag + ">";
+            if (!Json.str(t, "nav_before", "").isEmpty()) {
+                b.append(indent(Json.str(t, "nav_before", ""), 4));
+            }
+            if (liClass.isEmpty() && !(tag.equals("ul") || tag.equals("ol"))) {
+                b.append(indent(link, 4));
+            } else {
+                b.append("    <li").append(Ui.cls(liClass)).append(">\n").append(indent(link, 8)).append("    </li>\n");
+            }
+            if (!Json.str(t, "nav_after", "").isEmpty()) {
+                b.append(indent(Json.str(t, "nav_after", ""), 4));
+            }
+        }
+        return b.append("</").append(tag).append(">\n").toString();
+    }
+
+    private String pagePanes(Map<String, Object> n) {
+        String open = Json.str(n, "content_open", "<div class=\"tab-content\">");
+        String paneClass = Json.str(n, "pane_class", "tab-pane fade");
+        StringBuilder b = new StringBuilder(open).append("\n");
+        List<Map<String, Object>> tabs = Design.children(n);
+        for (int k = 0; k < tabs.size(); k++) {
+            Map<String, Object> t = tabs.get(k);
+            if (!Json.str(t, "pane_before", "").isEmpty()) {
+                b.append(indent(Json.str(t, "pane_before", ""), 4));
+            }
+            b.append("    <div class=\"").append((paneClass + (k == 0 ? " show active" : "")).strip()).append("\" id=\"")
+                    .append(paneId(n, t)).append("\">\n").append(indent(nodes(Design.children(t)), 8)).append("    </div>\n");
+            if (!Json.str(t, "pane_after", "").isEmpty()) {
+                b.append(indent(Json.str(t, "pane_after", ""), 4));
+            }
+        }
+        return b.append("</div>\n").toString();
+    }
+
     private String tabs(Map<String, Object> n) {
+        if (pageTabs(n) && lw == 0) {
+            return (Json.str(n, "nav", "").equals("separate") ? "" : tabNav(n)) + pagePanes(n);
+        }
         List<Map<String, Object>> tabs = Design.children(n);
         String id = Json.str(n, "id", "tabs");
         StringBuilder b = new StringBuilder();

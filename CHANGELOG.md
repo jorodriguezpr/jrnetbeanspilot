@@ -6,6 +6,20 @@
 
 # Changelog
 
+## 0.8.0 - 2026-12-22
+
+Visual Builder: tabs and includes of existing pages.
+
+- **Tabs**: Bootstrap tabs (BS4 and BS5, tab or pill, `<a href>` or `<button data-bs-target>`) are read as one tabs part, also when their header is apart from the panes.
+  - The header stays where the page has it, with its own element, classes, link ids, icons and pane classes.
+  - Tabs added in the builder get a header and a pane in the same style.
+  - Duplicate a Tab's BEGIN / END comments stay with their tab.
+- **Includes**: `@include` / `@includeIf` lines become include parts.
+  - The canvas shows the included file's parts (forms, Aire fields, tabs, includes inside includes).
+  - Double-click opens that file in the builder; a missing file is reported.
+- **Wrappers kept**: elements with their own classes or attributes (cards, card headers, flex rows ...) stay as written around their parts. A wrapper of a single field is still written by the builder.
+- **Blade code parts are drawn as HTML** on the canvas (without scripts, event handlers or Blade). Headings keep their icon and classes, and the page title comes from the first heading.
+
 ## 0.7.0 - 2026-12-22
 
 Visual Builder: Laravel Aire, the real app, and the page's JavaScript.

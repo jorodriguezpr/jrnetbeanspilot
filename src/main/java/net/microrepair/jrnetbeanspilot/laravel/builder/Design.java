@@ -60,9 +60,10 @@ public final class Design {
     public static final Set<String> CHOICE = Set.of("select", "multiselect", "checkboxes", "radio");
     /** Fields that send a list. */
     public static final Set<String> MANY = Set.of("multiselect", "checkboxes");
-    public static final Set<String> CONTAINERS = Set.of("form", "card", "row", "col", "tabs", "tab");
+    /** box = an element of a page read from a file, kept as written (its tag and attributes) around its parts. */
+    public static final Set<String> CONTAINERS = Set.of("form", "card", "row", "col", "tabs", "tab", "box");
     public static final Set<String> OTHERS = Set.of("heading", "paragraph", "divider", "alert", "button", "submit",
-            "table", "html");
+            "table", "html", "tabnav", "include");
     /** Line items: a list of rows, each with the fields in its children. */
     public static final String REPEATER = "repeater";
     /** The fields a line of a repeater can have. */
@@ -368,6 +369,17 @@ public final class Design {
             }
             if (t.equals("html")) {
                 n.put("html", Json.str(n, "html", ""));
+            }
+            if (t.equals("box")) {
+                String tag = Json.str(n, "tag", "div").toLowerCase(Locale.ROOT);
+                n.put("tag", tag.matches("[a-z][a-z0-9\\-:.]*") ? tag : "div");
+            }
+            if (t.equals("include")) {
+                String view = Json.str(n, "view", "").strip();
+                n.put("view", view.replaceAll("[^A-Za-z0-9_.\\-:/]", ""));
+                if (Json.str(n, "directive", "").isBlank()) {
+                    n.put("directive", "@include('" + n.get("view") + "')");
+                }
             }
             if (t.equals("table")) {
                 fixTable(n);
