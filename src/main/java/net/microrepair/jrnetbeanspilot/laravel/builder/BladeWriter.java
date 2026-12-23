@@ -426,6 +426,138 @@ public final class BladeWriter {
         return b.toString();
     }
 
+    // ---------------------------------------------------------------- the part's own attributes
+
+    private static final Set<String> BLADE_ATTR_DIRECTIVES = Set.of("@checked", "@selected", "@disabled", "@readonly",
+            "@required", "@class", "@style");
+
+    /** The part's kept attributes (id, class, onclick, data-*, wire:*, @click ...) on its main element. */
+    @SuppressWarnings("unchecked")
+    String withAttrs(String html, Map<String, Object> n, String what) {
+        Object a = n.get("attrs");
+        if (!(a instanceof Map) || ((Map<String, Object>) a).isEmpty()) {
+            return html;
+        }
+        Map<String, Object> attrs = (Map<String, Object>) a;
+        Matcher m = Pattern.compile(what.equals("form") ? "<form\\b" : what.equals("button") ? "<(button|a)\\b"
+                : "<input\\b(?![^>]*type=\"hidden\")|<select\\b|<textarea\\b").matcher(html);
+        if (!m.find()) {
+            return html;
+        }
+        int start = m.start();
+        int end = BladeImporter.tagEnd(html, start, html.length());
+        if (end < 0) {
+            return html;
+        }
+        String tag = html.substring(start, end);
+        boolean self = tag.endsWith("/>");
+        String body = tag.substring(0, tag.length() - (self ? 2 : 1)).stripTrailing();
+        String out = html;
+        for (Map.Entry<String, Object> e : attrs.entrySet()) {
+            String k = e.getKey();
+            String v = String.valueOf(e.getValue());
+            String piece;
+            if (k.startsWith("{{")) {
+                piece = v;
+            } else if (BLADE_ATTR_DIRECTIVES.contains(k)) {
+                piece = k + "(" + v + ")";
+            } else if (v.isEmpty() && !k.startsWith("@") && !k.startsWith(":")) {
+                piece = k;
+            } else {
+                piece = k + "=" + (v.contains("\"") ? "'" + v + "'" : "\"" + v + "\"");
+            }
+            Pattern existing = Pattern.compile("\\s" + Pattern.quote(k) + "=\"[^\"]*\"");
+            Matcher em = existing.matcher(body);
+            if (!k.startsWith("{{") && em.find()) {
+                if (k.equals("id")) {
+                    String old = em.group().replaceFirst("^\\s*id=\"", "").replaceFirst("\"$", "");
+                    out = out.replace("for=\"" + old + "\"", "for=\"" + v + "\"");
+                }
+                body = body.substring(0, em.start()) + " " + piece + body.substring(em.end());
+            } else {
+                body = body + " " + piece;
+            }
+        }
+        String newTag = body + (self ? " />" : ">");
+        int at = out.indexOf(tag);
+        return out.substring(0, at) + newTag + out.substring(at + tag.length());
+    }
+
+    // ---------------------------------------------------------------- Aire
+
+    /** The part is written as Laravel Aire (not in Livewire output). */
+    private boolean aire(Map<String, Object> n) {
+        String a = Json.str(n, "aire", "");
+        if (lw > 0 || a.isEmpty() || a.equals("false")) {
+            return false;
+        }
+        String t = Design.type(n);
+        return t.equals("form") || Aire.writes(t) && !(t.equals("button") && Json.str(n, "action", "").equals("link"));
+    }
+
+    private boolean component(Map<String, Object> n) {
+        return Json.str(n, "aire", "").equals("component");
+    }
+
+    private String aireOptions(Map<String, Object> f) {
+        Map<String, Object> src = Design.source(f);
+        if (src != null && Json.str(f, "options_expr", "").isEmpty()) {
+            String var = optionsVar(src);
+            return Json.str(src, "var", "").isEmpty() ? Aire.options(f, var) : "collect($" + var + ")->all()";
+        }
+        return Aire.options(f, null);
+    }
+
+    private String aireField(Map<String, Object> f) {
+        String t = Design.type(f);
+        if (component(f)) {
+            return Aire.componentTag(f, Design.CHOICE.contains(t) ? aireOptions(f) : "") + "\n";
+        }
+        return "{{ " + Aire.field(f, Design.CHOICE.contains(t) ? aireOptions(f) : "") + " }}\n";
+    }
+
+    private String aireButton(Map<String, Object> n) {
+        if (component(n)) {
+            return Aire.componentTag(n, "");
+        }
+        String t = Design.type(n);
+        String reset = Json.str(n, "action", "").equals("reset") ? "->setAttribute('type', 'reset')" : "";
+        return "{{ Aire::" + (t.equals("submit") ? "submit" : "button") + "(" + Aire.q(Json.str(n, "text", "Save")) + ")"
+                + reset + Aire.attrs(n) + Json.str(n, "aire_chain", "") + " }}";
+    }
+
+    private String aireForm(Map<String, Object> n) {
+        String body = indent(nodes(Design.children(n)), 4);
+        boolean files = Design.fields(n).stream().anyMatch(f -> Design.type(f).equals("file"));
+        if (component(n) && !Json.str(n, "aire_attrs", "").isEmpty()) {
+            // a form component read from the page: its attributes as written
+            return "<x-aire::form " + Json.str(n, "aire_attrs", "") + ">\n" + body + "</x-aire::form>\n";
+        }
+        String open = Json.str(n, "aire_open", "");
+        if (open.isEmpty()) {
+            String given = Json.str(n, "action", "").strip();
+            Matcher gm = Pattern.compile("^\\{\\{\\s*(.+?)\\s*\\}\\}$").matcher(given);
+            switch (mode) {
+                case "edit":
+                    open = "->route('" + routeBase + ".update', $record)->bind($record)->put()";
+                    break;
+                case "create": case "modal":
+                    open = "->route('" + routeBase + ".store')";
+                    break;
+                default:
+                    open = given.isEmpty() ? "->route('" + routeBase + "." + Design.handler(design, n) + "')"
+                            : gm.find() ? "->action(" + gm.group(1) + ")" : "->action(" + Aire.q(given) + ")";
+                    if (Json.str(n, "method", "").equalsIgnoreCase("PUT")) {
+                        open += "->put()";
+                    }
+            }
+            if (files) {
+                open += "->encType('multipart/form-data')";
+            }
+        }
+        return "{{ Aire::open()" + open + Aire.attrs(n) + " }}\n" + body + "{{ Aire::close() }}\n";
+    }
+
     // ---------------------------------------------------------------- Livewire views
 
     /** Livewire major version of the views (2 or 3); 0 = classic Blade with a controller. */
@@ -831,7 +963,7 @@ public final class BladeWriter {
         }
         b.append("<div").append(Ui.cls(css.equals("bootstrap") ? "d-flex gap-2 mt-3" : ui.buttons)).append(">\n");
         for (Map<String, Object> n : buttons) {
-            b.append("    ").append(button(n)).append("\n");
+            b.append("    ").append(aire(n) ? aireButton(n) : withAttrs(button(n), n, "button")).append("\n");
         }
         b.append("</div>\n");
         buttons.clear();
@@ -851,11 +983,14 @@ public final class BladeWriter {
                 default:
             }
         }
+        if (aire(n)) {
+            return t.equals("form") ? aireForm(n) : aireField(n);
+        }
         if (Design.FIELDS.contains(t)) {
-            return field(n);
+            return withAttrs(field(n), n, "field");
         }
         switch (t) {
-            case "form": return form(n);
+            case "form": return withAttrs(form(n), n, "form");
             case "card": return card(n);
             case "row": return row(n);
             case "tabs": return tabs(n);

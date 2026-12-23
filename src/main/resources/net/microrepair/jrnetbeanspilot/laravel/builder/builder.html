@@ -52,7 +52,20 @@
             <input id="pageTitle" class="title" placeholder="Page title">
             <span id="viewInfo" class="muted"></span>
         </div>
+        <div class="viewtabs">
+            <button data-view="design" class="on" title="The parts of the page">Design</button>
+            <button data-view="app" title="The page as your running app shows it">App (live)</button>
+        </div>
         <div class="canvas" id="canvas"></div>
+        <div class="apppane" id="apppane" hidden>
+            <div class="appbar">
+                <input id="appUrl" placeholder="http://127.0.0.1:8000/customers/1/edit" title="The address of this page in your running app">
+                <button id="btnAppReload">Reload</button>
+                <button id="btnAppOpen">Open in the browser</button>
+            </div>
+            <div id="appHint" class="muted">Shows the page from your running app (php artisan serve or your web server), with its own CSS, JavaScript and data. Turn on Live to see each change; if the app does not allow being shown here, use Open in the browser.</div>
+            <iframe id="appFrame" title="The page in the app"></iframe>
+        </div>
         <div class="assistant">
             <div class="row">
                 <input id="askText" placeholder="Describe a new page (a customer form with name, email, phone, notes) or a change (add city; make email required; two columns)">

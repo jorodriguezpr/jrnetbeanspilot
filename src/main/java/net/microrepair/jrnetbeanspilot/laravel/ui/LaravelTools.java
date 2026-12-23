@@ -776,6 +776,11 @@ public final class LaravelTools {
             public Path schemaCache() {
                 return LaravelEditor.schemaCache();
             }
+
+            @Override
+            public void open(Path file, int line) {
+                new NbIde().open(file, line);
+            }
         };
     }
 }

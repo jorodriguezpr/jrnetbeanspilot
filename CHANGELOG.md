@@ -6,6 +6,18 @@
 
 # Changelog
 
+## 0.7.0 - 2026-12-22
+
+Visual Builder: Laravel Aire, the real app, and the page's JavaScript.
+
+- **Laravel Aire**: pages written with Aire (`{{ Aire::open()->route(...)->bind(...) }}`, `{{ Aire::input(...) }}`, `<x-aire::form>`, `<x-aire::input />`) open as parts and are written back as Aire.
+  - The route, `bind`, ids, classes and modifiers the builder doesn't model are kept word for word.
+  - New parts can be Aire calls, Aire components or plain HTML, for the whole page or per part.
+- **App (live)**: the page as the running app shows it, in the builder, reloaded after each Live change. For a page written by hand, Live asks first.
+- **JavaScript links**: inline handlers (onclick, onsubmit, onchange, @click, wire:click) and listeners attached by id, class, name or form are shown on each part, with Open to see the handler in NetBeans. **Runs when clicked / sent / changed** chooses one of the page's functions.
+- **The parts' own HTML attributes** (id, class, data-*, Alpine and Livewire attributes) are kept when a page is read and built again, and can be changed in the Part tab.
+- Blade code parts now keep `@csrf`, `@method` and `@error` blocks written inside them.
+
 ## 0.6.0 - 2026-12-22
 
 The Visual Builder: drag-and-drop Laravel pages, without AI.

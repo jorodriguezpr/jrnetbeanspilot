@@ -532,7 +532,7 @@ public final class Design {
                 src.put("value", slug(Json.str(src, "value", "id"), "_"));
             } else {
                 n.remove("source");
-                if (opts.isEmpty()) {
+                if (opts.isEmpty() && Json.str(n, "options_expr", "").isBlank()) {
                     warn.add("'" + name + "' has no options yet.");
                 }
             }

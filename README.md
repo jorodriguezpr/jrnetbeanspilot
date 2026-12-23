@@ -150,6 +150,17 @@ In Agent mode, a request a template covers (CRUD, field, relationship, list, pol
   - The page's layout, title, other sections and pushes, its CSS framework, its record values (`old('name', $customer->name)`) and its own variables (`@foreach ($categories as ...)`) are all kept.
   - **Build page** writes only that view, back to the same file, after you review the diff.
 
+- **Laravel Aire forms**: pages written with `{{ Aire::open()... }}`, `{{ Aire::input(...) }}` and `<x-aire::input ... />` open as parts.
+  - Their route, `bind`, ids, classes and the modifiers the builder doesn't change (`groupClass`, `variant` ...) are kept.
+  - New parts can be written as Aire or as plain HTML: choose this for the page in the Page tab, and per part in the Part tab.
+- **App (live)**: next to Design, shows the page from your running app with its real CSS, JavaScript and data. The address comes from APP_URL and can be changed. With Live on, the app reloads after each change; for a page written by hand, Live asks first, and Undo is in NetBeans.
+- **JavaScript**: each button, form and field shows the scripts connected to it (⚡ on the page; details in the Part tab), with Open to see the handler in NetBeans. The builder finds:
+  - inline `onclick`, `onsubmit` and `onchange`, Alpine `@click` and Livewire `wire:click`;
+  - listeners attached by id, class, name or form, through `getElementById`, `querySelector`, jQuery or delegated events;
+  - in the page's own scripts, the files it loads, and resources/js and public/js.
+
+  **Runs when clicked / sent / changed** links a part to one of the page's functions. The part's id, classes and other HTML attributes can be changed in the Part tab, and they are kept when the page is built again.
+
 The builder never replaces a view or controller it did not make. Open a design again with **Open...**, or by running the builder while its JSON is open in the editor.
 
 ## Copilot on or off

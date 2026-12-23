@@ -458,7 +458,9 @@ public final class BuilderAssistant {
             + "Fields that send data go inside a form, which ends with a submit. The page has \"kind\": \"page\" (forms), "
             + "\"module\" (list, create, edit, show and delete of the model; \"list\": {columns, search, filters: field "
             + "names, per_page}) or \"modal\" (a component with a dialog; \"trigger\": the button text) or \"api\" (a JSON API, no pages). "
-            + "\"stack\": \"blade\" or \"livewire\"; a module can have \"api\": true.";
+            + "\"stack\": \"blade\" or \"livewire\"; a module can have \"api\": true. Any part may have \"attrs\" "
+            + "(its own HTML attributes: id, class, onclick ...) and \"aire\": \"facade\" or \"component\" (written as "
+            + "Laravel Aire); keep those, \"aire_open\", \"aire_chain\", \"aire_attrs\" and \"options_expr\" as they are.";
 
     private Answer askAi(Map<String, Object> design, String request, Answer a) throws IOException {
         StringBuilder q = new StringBuilder();

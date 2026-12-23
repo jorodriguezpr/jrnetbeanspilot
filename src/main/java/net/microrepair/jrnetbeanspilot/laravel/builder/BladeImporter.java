@@ -252,6 +252,30 @@ public final class BladeImporter {
                     k++;
                 }
                 String name = s.substring(i, k);
+                while (k < n && (s.charAt(k) == '.' || s.charAt(k) == ':' || s.charAt(k) == '-'
+                        || Character.isLetterOrDigit(s.charAt(k)))) {
+                    k++; // @click.prevent, @keyup.enter
+                }
+                if (k < n && s.charAt(k) == '=') {
+                    String full = s.substring(i, k);
+                    int e = k + 1;
+                    if (e < n && (s.charAt(e) == '"' || s.charAt(e) == '\'')) {
+                        char q = s.charAt(e);
+                        int f = s.indexOf(q, e + 1);
+                        f = f < 0 ? n : f;
+                        out.put(full, s.substring(e + 1, f));
+                        i = Math.min(f + 1, n);
+                    } else {
+                        int f = e;
+                        while (f < n && !Character.isWhitespace(s.charAt(f))) {
+                            f++;
+                        }
+                        out.put(full, s.substring(e, f));
+                        i = f;
+                    }
+                    continue;
+                }
+                name = s.substring(i, k);
                 if (k < n && s.charAt(k) == '(') {
                     int depth = 0;
                     int e = k;
@@ -349,7 +373,7 @@ public final class BladeImporter {
         String title = title(src, content);
         String original = src;
         orig = original;
-        src = blank(src, content);
+        src = aireMarks(blank(src, content), content);
         Node root = parse(src, content[0], content[1]);
         // one wrapper around everything (<div class="container">): it stays as it is, around the parts
         for (int k = 0; k < 3; k++) {
@@ -377,7 +401,7 @@ public final class BladeImporter {
         }
         src = original;
         String keep = src;
-        src = blank(original, content);
+        src = aireMarks(blank(original, content), content);
         collectLabels(root);
         List<Object> items = convert(root.kids, false, "");
         src = keep;
@@ -392,6 +416,10 @@ public final class BladeImporter {
         String before = src.substring(0, content[0]);
         String after = src.substring(content[1]);
         d.put("frame", Json.obj("before", before, "after", after, "indent", indentOf(src, content[0], content[1])));
+        if (usesAire) {
+            d.put("aire", Design.all(Json.obj("items", items)).stream().anyMatch(x -> "facade".equals(x.get("aire")))
+                    || Design.all(Json.obj("items", items)).stream().noneMatch(x -> x.containsKey("aire")) ? "facade" : "component");
+        }
         String css = cssOf(src.substring(content[0], content[1]));
         if (!css.isEmpty()) {
             d.put("css", css);
@@ -419,6 +447,56 @@ public final class BladeImporter {
                 if (b.charAt(k) != '\n') {
                     b.setCharAt(k, ' ');
                 }
+            }
+        }
+        return b.toString();
+    }
+
+    private final List<Aire.Chain> aire = new ArrayList<>();
+    private boolean usesAire;
+
+    /**
+     * The same text with each {{ Aire::...() }} of the content made a tag of the same length: Aire::open() and
+     * Aire::close() become &lt;jraireopen&gt; ... &lt;/jraireopen&gt;, the elements &lt;jraire k="n"/&gt;.
+     */
+    String aireMarks(String s, int[] content) {
+        aire.clear();
+        StringBuilder b = new StringBuilder(s);
+        Matcher m = Pattern.compile("\\{\\{\\s*\\\\?Aire::|\\{!!\\s*\\\\?Aire::").matcher(s);
+        m.region(content[0], content[1]);
+        int from = content[0];
+        while (m.find(from) && m.start() < content[1]) {
+            boolean raw = s.charAt(m.start() + 1) == '!';
+            String close = raw ? "!!}" : "}}";
+            int end = s.indexOf(close, m.end());
+            if (end < 0 || end > content[1]) {
+                break;
+            }
+            String expr = s.substring(m.start() + (raw ? 3 : 2), end);
+            int stop = end + close.length();
+            from = stop;
+            Aire.Chain c = Aire.parse(expr);
+            if (c == null) {
+                continue;
+            }
+            usesAire = true;
+            String tag;
+            if (c.factory.equals("open") || c.factory.equals("form")) {
+                tag = "<jraireopen k=\"" + aire.size() + "\"";
+            } else if (c.factory.equals("close")) {
+                tag = "</jraireopen";
+            } else {
+                tag = "<jraire k=\"" + aire.size() + "\"";
+            }
+            String endTag = tag.startsWith("<jraire ") ? "/>" : ">";
+            int len = stop - m.start();
+            if (tag.length() + endTag.length() > len) {
+                continue;
+            }
+            aire.add(c);
+            String mark = tag + " ".repeat(len - tag.length() - endTag.length()) + endTag;
+            for (int k = 0; k < len; k++) {
+                b.setCharAt(m.start() + k, s.charAt(m.start() + k) == '\n' && mark.charAt(k) == ' ' ? '\n' : mark.charAt(k));
             }
         }
         return b.toString();
@@ -534,7 +612,7 @@ public final class BladeImporter {
     }
 
     private String slice(Node n) {
-        return src.substring(n.start, n.end);
+        return orig.isEmpty() ? src.substring(n.start, n.end) : orig.substring(n.start, n.end);
     }
 
     private String inner(Node n) {
@@ -626,9 +704,30 @@ public final class BladeImporter {
         }
         String tag = n.tag;
         String cls = n.cls();
+        if (tag.equals("jraireopen")) {
+            Map<String, Object> f = Aire.form(aire.get(Integer.parseInt(n.attr("k"))));
+            f.put("children", convert(n.kids, true, ""));
+            return List.of(f);
+        }
+        if (tag.equals("jraire")) {
+            Map<String, Object> f = Aire.part(aire.get(Integer.parseInt(n.attr("k"))));
+            return f == null ? null : List.of(f);
+        }
+        if (tag.equals("x-aire::form")) {
+            usesAire = true;
+            Map<String, Object> f = Json.obj("type", "form", "aire", "component", "aire_attrs", rawAttrs(n));
+            f.put("children", convert(n.kids, true, ""));
+            return List.of(f);
+        }
+        if (tag.startsWith("x-aire::")) {
+            usesAire = true;
+            Map<String, Object> f = Aire.component(tag, n.attrs);
+            return f == null ? null : List.of(f);
+        }
         switch (tag) {
             case "form": {
                 Map<String, Object> f = Json.obj("type", "form");
+                keepAttrs(f, n, Set.of("method", "action", "enctype"));
                 String action = n.attr("action");
                 if (!action.isEmpty()) {
                     f.put("action", action);
@@ -683,25 +782,25 @@ public final class BladeImporter {
             case "button": {
                 String type = n.attr("type").toLowerCase(Locale.ROOT);
                 String t = clean(inner(n));
-                if (t.isEmpty() || n.attrs.keySet().stream().anyMatch(k -> k.startsWith("@") || k.startsWith("{{")
-                        || k.startsWith("x-") || k.startsWith(":") || k.startsWith("wire:") || k.startsWith("onclick"))) {
+                if (t.isEmpty() || !plain(inner(n).replaceAll("\\{\\{\\s*__\\([^)]*\\)\\s*\\}\\}", ""))) {
                     return null;
                 }
-                if (type.equals("submit") || type.isEmpty() && inForm) {
-                    return List.of(Json.obj("type", "submit", "text", t, "style", style(cls, "primary")));
-                }
-                return List.of(Json.obj("type", "button", "text", t, "style", style(cls, "secondary"), "action",
-                        type.equals("reset") ? "reset" : "button"));
+                Map<String, Object> b = type.equals("submit") || type.isEmpty() && inForm
+                        ? Json.obj("type", "submit", "text", t, "style", style(cls, "primary"))
+                        : Json.obj("type", "button", "text", t, "style", style(cls, "secondary"), "action",
+                        type.equals("reset") ? "reset" : "button");
+                keepAttrs(b, n, Set.of("type"));
+                return List.of(b);
             }
             case "a": {
                 String t = clean(inner(n));
                 String href = n.attr("href");
                 if (t.isEmpty() || !cls.matches(".*(btn|button|rounded|px-).*") || !plain(inner(n).replaceAll(
-                        "\\{\\{\\s*__\\([^)]*\\)\\s*\\}\\}", "")) || n.attrs.keySet().stream().anyMatch(k -> k.startsWith("@")
-                        || k.startsWith("{{") || k.startsWith("onclick"))) {
+                        "\\{\\{\\s*__\\([^)]*\\)\\s*\\}\\}", ""))) {
                     return null;
                 }
                 Map<String, Object> b = Json.obj("type", "button", "text", t, "style", style(cls, "secondary"), "action", "link");
+                keepAttrs(b, n, Set.of("href"));
                 Matcher rm = Pattern.compile("^\\{\\{\\s*route\\(\\s*['\"]([\\w.\\-]+)['\"]\\s*\\)\\s*\\}\\}$").matcher(href);
                 Matcher um = Pattern.compile("^\\{\\{\\s*url\\(\\s*['\"]([^'\"]*)['\"]\\s*\\)\\s*\\}\\}$").matcher(href);
                 if (rm.matches()) {
@@ -829,8 +928,7 @@ public final class BladeImporter {
         }
         boolean many = nameAttr.endsWith("[]");
         String name = many ? nameAttr.substring(0, nameAttr.length() - 2) : nameAttr;
-        if (name.isEmpty() || !name.matches("[A-Za-z_][A-Za-z0-9_]*") || n.attrs.keySet().stream().anyMatch(k ->
-                k.startsWith("x-") || k.startsWith("wire:") || k.startsWith(":") || k.startsWith("{{"))) {
+        if (name.isEmpty() || !name.matches("[A-Za-z_][A-Za-z0-9_]*")) {
             return null;
         }
         String label = labelsFor.getOrDefault(n.attr("id"), "");
@@ -990,7 +1088,42 @@ public final class BladeImporter {
         if (n.has("readonly")) {
             f.put("readonly", true);
         }
+        if (!t.equals("radio") && !t.equals("checkboxes")) {
+            keepAttrs(f, n, Aire.MODELED_ATTRS);
+            Object a = f.get("attrs");
+            if (a instanceof Map) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> am = (Map<String, Object>) a;
+                am.remove("@checked");
+                am.remove("@selected");
+                if (name.equals(am.get("id"))) {
+                    am.remove("id"); // the builder gives a field the id of its name
+                }
+                if (am.isEmpty()) {
+                    f.remove("attrs");
+                }
+            }
+        }
         return List.of(f);
+    }
+
+    /** The element's attributes the builder does not model (id, class, onclick, data-*, wire:*, @click ...). */
+    private static void keepAttrs(Map<String, Object> part, Node n, Set<String> skip) {
+        Map<String, Object> a = new LinkedHashMap<>();
+        for (Map.Entry<String, String> e : n.attrs.entrySet()) {
+            if (!skip.contains(e.getKey())) {
+                a.put(e.getKey(), e.getValue());
+            }
+        }
+        if (!a.isEmpty()) {
+            part.put("attrs", a);
+        }
+    }
+
+    /** The attributes of a tag as written (for an Aire form component). */
+    private String rawAttrs(Node n) {
+        String t = orig.substring(n.start, n.innerStart);
+        return t.replaceFirst("^<[^\\s>]+\\s*", "").replaceFirst("\\s*/?>$", "").strip();
     }
 
     private static boolean hasAncestorClass(Node n, String cls) {

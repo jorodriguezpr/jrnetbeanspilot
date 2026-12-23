@@ -89,6 +89,8 @@
     var seq = 0;
     var previewTimer = null;
     var dragData = null;
+    var lastLinkSig = '';
+    var handwritten = false;
 
     function newId() {
         seq += 1;
@@ -202,8 +204,13 @@
     }
 
     /** Ids and names for a new part and everything in it. */
+    var AIRE_TYPES = FIELD_TYPES.concat(['form', 'submit', 'button']);
+
     function prepare(n) {
         n.id = newId();
+        if (design && design.aire && AIRE_TYPES.indexOf(n.type) >= 0 && n.type !== 'hidden' && n.aire === undefined) {
+            n.aire = design.aire === 'component' && n.type === 'form' ? 'facade' : design.aire;
+        }
         if (FIELD_TYPES.indexOf(n.type) >= 0 && !n.name) {
             n.name = uniqueName(slug(n.label), n);
         }
@@ -276,6 +283,11 @@
 
     function setDesign(d, message) {
         design = d;
+        $('appUrl').value = '';
+        if (appVisible()) {
+            $('appUrl').value = defaultAppUrl();
+            reloadApp();
+        }
         selId = null;
         activeTab = {};
         changed(true);
@@ -337,8 +349,18 @@
         }
         var kind = document.createElement('span');
         kind.className = 'kind';
-        kind.textContent = KIND[n.type] + (n.name ? ' \u00b7 ' + n.name : '');
+        kind.textContent = KIND[n.type] + (n.name ? ' \u00b7 ' + n.name : '') + (n.aire && n.aire !== 'false' ? ' \u00b7 Aire' : '');
         el.appendChild(kind);
+        var links = jsLinks(n.id);
+        if (links.length) {
+            var jb = document.createElement('span');
+            jb.className = 'jsbadge';
+            jb.textContent = '\u26a1 ' + links.map(function (l) { return l.event; }).filter(function (v, i, a) {
+                return a.indexOf(v) === i;
+            }).join(', ');
+            jb.title = links.map(function (l) { return l.event + ' \u2192 ' + l.handler + (l.line ? ' (' + l.file + ':' + l.line + ')' : ''); }).join('\n');
+            el.appendChild(jb);
+        }
         if (n.type !== 'col' && n.type !== 'tab') {
             var tools = document.createElement('div');
             tools.className = 'tools';
@@ -433,6 +455,10 @@
         return el;
     }
 
+    function jsLinks(id) {
+        return (lastPreview && lastPreview.js && lastPreview.js.links && lastPreview.js.links[id]) || [];
+    }
+
     function tool(text, title, fn, cls) {
         var b = document.createElement('button');
         b.type = 'button';
@@ -460,6 +486,9 @@
     }
 
     function optionsOf(n) {
+        if (n.options_expr) {
+            return [{value: '', label: '(options from ' + n.options_expr + ')'}];
+        }
         if (n.source && n.source.model) {
             return [{value: '', label: '(' + n.source.model + ': ' + (n.source.label || 'name') + ')'}];
         }
@@ -1029,10 +1058,120 @@
                 }});
             prop(box, 'per_page', 'Rows a page (0 = all)', 'number', n);
         }
+        if (FIELD_TYPES.indexOf(t) >= 0 || t === 'form' || t === 'button' || t === 'submit') {
+            advanced(box, n);
+        }
         var del = actionButton('Remove', function () { remove(n.id); });
         del.style.marginTop = '10px';
         if (t !== 'col' && t !== 'tab') {
             box.appendChild(del);
+        }
+    }
+
+    /** HTML attributes, the JavaScript connected to the part, and Aire. */
+    function advanced(box, n) {
+        var t = n.type;
+        var attrs = n.attrs || {};
+        var h = document.createElement('h4');
+        h.textContent = 'JavaScript';
+        h.style.marginTop = '14px';
+        box.appendChild(h);
+        var links = jsLinks(n.id);
+        if (!links.length) {
+            var none = document.createElement('p');
+            none.className = 'muted';
+            none.style.fontSize = '12px';
+            none.textContent = 'No script is connected to this part (by its id, class, name or an inline handler).';
+            box.appendChild(none);
+        }
+        links.forEach(function (l) {
+            var row = document.createElement('div');
+            row.className = 'jslink';
+            var txt = document.createElement('span');
+            txt.innerHTML = '<b>' + esc(l.event) + '</b> \u2192 <code>' + esc(l.handler) + '</code><br><span class="muted">'
+                + esc(l.how) + (l.line ? ' \u00b7 ' + esc(l.file) + ':' + l.line : '') + '</span>';
+            row.appendChild(txt);
+            if (l.line) {
+                var open = document.createElement('button');
+                open.type = 'button';
+                open.textContent = 'Open';
+                open.title = 'Show it in NetBeans';
+                open.addEventListener('click', function () {
+                    api('openfile', {file: l.file, line: l.line}).then(function (r) { status(r.message, 'ok'); }).catch(fail);
+                });
+                row.appendChild(open);
+            }
+            box.appendChild(row);
+        });
+        var fns = (lastPreview && lastPreview.js && lastPreview.js.functions) || [];
+        var evKey = t === 'form' ? 'onsubmit' : (t === 'button' || t === 'submit') ? 'onclick' : 'onchange';
+        var current = (attrs[evKey] || '').replace(/\(.*$/, '').replace(/^return\s+/, '');
+        var choices = [['', '(nothing)']].concat(fns.map(function (f) { return [f.name, f.name + '()  \u00b7 ' + f.file + ':' + f.line]; }));
+        if (current && !fns.some(function (f) { return f.name === current; })) {
+            choices.push([current, current + '() (not found in the scripts)']);
+        }
+        prop(box, '_fn', t === 'form' ? 'Runs when sent' : (t === 'button' || t === 'submit') ? 'Runs when clicked'
+            : 'Runs when changed', 'select', {_fn: current}, {choices: choices, note: 'Sets ' + evKey + '. The list has the '
+            + 'functions of the page\'s scripts.',
+            set: function (v) {
+                n.attrs = n.attrs || {};
+                if (v) {
+                    n.attrs[evKey] = t === 'form' ? 'return ' + v + '(event)' : v + '(event)';
+                } else {
+                    delete n.attrs[evKey];
+                }
+            }});
+        var h2 = document.createElement('h4');
+        h2.textContent = 'HTML';
+        h2.style.marginTop = '14px';
+        box.appendChild(h2);
+        var setAttr = function (key) {
+            return function (v) {
+                n.attrs = n.attrs || {};
+                if (v) {
+                    n.attrs[key] = v;
+                } else {
+                    delete n.attrs[key];
+                }
+            };
+        };
+        prop(box, '_id', 'id', 'text', {_id: attrs.id || ''}, {set: setAttr('id'), note: FIELD_TYPES.indexOf(t) >= 0
+            ? 'Empty: the field\'s name.' : 'Scripts can find the part by it.'});
+        prop(box, '_class', 'CSS classes', 'text', {_class: attrs['class'] || ''}, {set: setAttr('class'),
+            note: 'Empty: the classes of the page\'s CSS framework.'});
+        prop(box, '_more', 'More attributes (one a line: name=value)', 'area', n, {rows: 3,
+            get: function () {
+                return Object.keys(attrs).filter(function (k) { return k !== 'id' && k !== 'class'; }).map(function (k) {
+                    return k + '=' + attrs[k];
+                }).join('\n');
+            },
+            set: function (v) {
+                var keep = {};
+                if (attrs.id) {
+                    keep.id = attrs.id;
+                }
+                if (attrs['class']) {
+                    keep['class'] = attrs['class'];
+                }
+                v.split('\n').forEach(function (line) {
+                    var at = line.indexOf('=');
+                    var k = (at < 0 ? line : line.slice(0, at)).trim();
+                    if (k) {
+                        keep[k] = at < 0 ? '' : line.slice(at + 1).trim();
+                    }
+                });
+                n.attrs = keep;
+            }});
+        if (server.aire || design.aire) {
+            prop(box, 'aire', 'Written as', 'select', {aire: n.aire || ''}, {choices: [['', 'HTML'], ['facade',
+                'Aire ({{ Aire::... }})'], ['component', 'Aire component (<x-aire::...>)']],
+                set: function (v) {
+                    if (v) {
+                        n.aire = v;
+                    } else {
+                        delete n.aire;
+                    }
+                }});
         }
     }
 
@@ -1091,6 +1230,18 @@
         }
         if (kind === 'modal') {
             prop(box, 'trigger', 'Button text', 'text', design, {note: 'The button that opens the modal.'});
+        }
+        if ((server.aire || design.aire) && kind !== 'api' && design.stack !== 'livewire') {
+            prop(box, 'aire', 'New form parts are written as', 'select', {aire: design.aire || ''}, {choices: [['', 'HTML'],
+                ['facade', 'Laravel Aire ({{ Aire::input(...) }})'], ['component', 'Laravel Aire components (<x-aire::input />)']],
+                note: server.aire ? 'This project has Laravel Aire.' : 'glhd/aire is not in composer.json yet.',
+                set: function (v) {
+                    if (v) {
+                        design.aire = v;
+                    } else {
+                        delete design.aire;
+                    }
+                }});
         }
         if (kind === 'module') {
             prop(box, 'api', 'Also a JSON API (routes/api.php and an OpenAPI file)', 'check', design);
@@ -1204,6 +1355,13 @@
                 + (d.route || '').replace(/^.*\//, '') : d.route)) + '<span class="badge">'
                 + kindName + '</span>';
             fillCodeFiles(r.files || []);
+            var linkSig = JSON.stringify((r.js && r.js.links) || {});
+            if (linkSig !== lastLinkSig) {
+                lastLinkSig = linkSig;
+                render();
+                renderProps();
+            }
+            handwritten = !!r.handwritten;
             if (d.stack && !design.stack) {
                 design.stack = d.stack;
             }
@@ -1218,7 +1376,9 @@
             if ($('liveChk').checked && !r.blocked) {
                 return api('live', {design: sent, css: css, on: true}).then(function (l) {
                     if (!l.same) {
-                        status('Live: wrote ' + l.written + ' \u00b7 refresh the page in your app.', 'ok');
+                        status('Live: wrote ' + l.written + (appVisible() ? ' \u00b7 the app is reloading.' : ' \u00b7 refresh '
+                            + 'the page in your app (or open the App tab).'), 'ok');
+                        reloadApp();
                     }
                 });
             }
@@ -1357,6 +1517,42 @@
         });
     }
 
+    // ------------------------------------------------------------ the app view
+
+    function appVisible() {
+        return !$('apppane').hidden;
+    }
+
+    function defaultAppUrl() {
+        if (design.preview_url) {
+            return design.preview_url;
+        }
+        var base = (server.appUrl || 'http://127.0.0.1:8000').replace(/\/+$/, '');
+        return design.only_view || design.kind === 'modal' || design.kind === 'api' ? base + '/' : base + (design.route || '/');
+    }
+
+    function reloadApp() {
+        if (!appVisible()) {
+            return;
+        }
+        var url = $('appUrl').value.trim() || defaultAppUrl();
+        $('appFrame').src = url + (url.indexOf('?') < 0 ? '?' : '&') + '_jrb=' + Date.now();
+    }
+
+    function showView(which) {
+        document.querySelectorAll('.viewtabs button').forEach(function (b) {
+            b.classList.toggle('on', b.dataset.view === which);
+        });
+        $('canvas').hidden = which !== 'design';
+        $('apppane').hidden = which !== 'app';
+        if (which === 'app') {
+            if (!$('appUrl').value) {
+                $('appUrl').value = defaultAppUrl();
+            }
+            reloadApp();
+        }
+    }
+
     // ------------------------------------------------------------ start
 
     function palette() {
@@ -1417,6 +1613,18 @@
     }
 
     function wire() {
+        document.querySelectorAll('.viewtabs button').forEach(function (b) {
+            b.addEventListener('click', function () { showView(b.dataset.view); });
+        });
+        $('btnAppReload').addEventListener('click', reloadApp);
+        $('btnAppOpen').addEventListener('click', function () {
+            window.open($('appUrl').value.trim() || defaultAppUrl(), '_blank');
+        });
+        $('appUrl').addEventListener('change', function (e) {
+            design.preview_url = e.target.value.trim();
+            dirty = true;
+            reloadApp();
+        });
         $('btnUndo').addEventListener('click', undo);
         $('btnRedo').addEventListener('click', redo);
         $('btnSave').addEventListener('click', save);
@@ -1458,6 +1666,11 @@
         });
         $('cssSel').addEventListener('change', schedulePreview);
         $('liveChk').addEventListener('change', function (e) {
+            if (e.target.checked && handwritten && !window.confirm('Live writes ' + design.source_view + ' (written by hand) '
+                + 'on every change, without the review. NetBeans offers Undo when you turn Live off. Continue?')) {
+                e.target.checked = false;
+                return;
+            }
             if (e.target.checked) {
                 status('Live: the Blade view is written on every change (Build page makes the controller and routes).');
                 schedulePreview();

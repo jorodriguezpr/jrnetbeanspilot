@@ -75,6 +75,10 @@ public final class BuilderServer {
 
         /** Where the database structure is cached. */
         Path schemaCache();
+
+        /** Show a project file in the editor at a line (any thread). */
+        default void open(Path file, int line) {
+        }
     }
 
     private static final String RES = "/net/microrepair/jrnetbeanspilot/laravel/builder/";
@@ -226,7 +230,7 @@ public final class BuilderServer {
         ex.getResponseHeaders().set("Cache-Control", "no-store");
         ex.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
         ex.getResponseHeaders().set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; "
-                + "img-src 'self' data:; frame-ancestors 'none'");
+                + "img-src 'self' data:; frame-src http: https:; frame-ancestors 'none'");
         ex.sendResponseHeaders(status, b.length);
         try (OutputStream o = ex.getResponseBody()) {
             o.write(b);
@@ -321,6 +325,14 @@ public final class BuilderServer {
                 BladeImporter.Result r = new BladeImporter(p).read(Json.str(in, "view", ""));
                 return Json.obj("design", r.design, "warnings", r.notes, "message", r.message);
             }
+            case "openfile": {
+                Path f = root.resolve(Json.str(in, "file", "")).normalize();
+                if (!f.startsWith(root) || !Files.isRegularFile(f)) {
+                    return Json.obj("error", "The file is not in the project.");
+                }
+                host.open(f, Math.max(0, Json.num(in, "line", 0)));
+                return Json.obj("message", "Opened " + root.relativize(f).toString().replace('\\', '/') + " in NetBeans.");
+            }
             case "readdb":
                 DbSchema.read(root, "", host.php(), host.schemaCache(), new CommandRunner(), 120);
                 return state(profile());
@@ -369,7 +381,28 @@ public final class BuilderServer {
         return Json.obj("views", views, "project", root.getFileName().toString(), "css", p.css, "layout", p.layout, "laravel",
                 p.version, "ai", host.ai() != null, "designs", designs, "models", models, "tables", tables,
                 "tablesFromDatabase", db != null, "auth", p.auth,
-                "livewire", LivewireWriter.installed(p) ? LivewireWriter.version(p) : 0);
+                "livewire", LivewireWriter.installed(p) ? LivewireWriter.version(p) : 0,
+                "aire", Aire.installed(p.read("composer.json")), "appUrl", appUrl());
+    }
+
+    /** APP_URL of the project's .env (or the address of php artisan serve). */
+    private String appUrl() {
+        try {
+            Path env = root.resolve(".env");
+            if (Files.isRegularFile(env)) {
+                for (String l : Files.readAllLines(env)) {
+                    if (l.startsWith("APP_URL=")) {
+                        String v = l.substring(8).strip().replaceAll("^[\"']|[\"']$", "").replaceAll("/+$", "");
+                        if (v.matches("https?://[^\\s]+")) {
+                            return v;
+                        }
+                    }
+                }
+            }
+        } catch (IOException ex) {
+            // the default below
+        }
+        return "http://127.0.0.1:8000";
     }
 
     private Map<String, Object> preview(LaravelProfile p, Map<String, Object> d, String css) {
@@ -377,7 +410,8 @@ public final class BuilderServer {
         PageWriter pw = new PageWriter(p);
         String blocked = pw.viewBlocked(d);
         List<Object> files = new ArrayList<>();
-        for (Map.Entry<String, PageWriter.Output> e : pw.files(d, css).entrySet()) {
+        Map<String, PageWriter.Output> out = pw.files(d, css);
+        for (Map.Entry<String, PageWriter.Output> e : out.entrySet()) {
             if (!e.getKey().startsWith("resources/builder/")) {
                 files.add(Json.obj("path", e.getKey(), "text", e.getValue().text));
             }
@@ -386,7 +420,19 @@ public final class BuilderServer {
         if (!routeLines.isEmpty()) {
             files.add(Json.obj("path", "routes/web.php (the lines added)", "text", routeLines));
         }
-        return Json.obj("design", d, "warnings", w, "files", files, "view", PageWriter.viewPath(d), "blocked", blocked,
+        String view = PageWriter.viewPath(d);
+        Map<String, Object> js = Json.obj();
+        try {
+            PageWriter.Output page = out.get(view);
+            JsLinks links = new JsLinks(root).scan(view, page == null ? "" : page.text);
+            js = Json.obj("links", links.links(d, view), "functions", links.functions());
+        } catch (RuntimeException ex) {
+            // the page still builds without the JavaScript links
+        }
+        String source = Json.str(d, "source_view", "");
+        boolean handwritten = !source.isEmpty() && !p.read(source).isEmpty() && BladeWriter.madeBy(p.read(source)).isEmpty();
+        return Json.obj("js", js, "handwritten", handwritten, "design", d, "warnings", w, "files", files, "view", view,
+                "blocked", blocked,
                 "css", new BladeWriter(p, css).css(), "live", liveTurn && liveViews.contains(PageWriter.viewPath(d)));
     }
 
