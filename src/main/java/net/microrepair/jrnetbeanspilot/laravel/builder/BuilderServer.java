@@ -397,6 +397,51 @@ public final class BuilderServer {
                 }
                 return Json.obj("file", root.relativize(f).toString().replace('\\', '/'), "text", host.readText(f));
             }
+            case "jsevent": {
+                Map<String, Object> part = in.get("part") instanceof Map ? (Map<String, Object>) in.get("part") : Json.obj();
+                List<String> taken = new ArrayList<>();
+                if (in.get("taken") instanceof List) {
+                    for (Object o : (List<?>) in.get("taken")) {
+                        taken.add(String.valueOf(o));
+                    }
+                }
+                String event = Json.str(in, "event", "");
+                String id = Json.str(in, "partId", "");
+                String key = id.isEmpty() ? Json.str(part, "name", "") : id;
+                String fn = JsEvents.functionName(key, event, taken);
+                try {
+                    return Json.obj("code", JsEvents.code(part, id, event, fn), "function", fn);
+                } catch (IllegalArgumentException e) {
+                    return Json.obj("error", e.getMessage());
+                }
+            }
+            case "jsappend": {
+                String rel0 = Json.str(in, "file", "");
+                Path f = projectFile(rel0);
+                if (f == null || !Files.isRegularFile(f) || !rel0.endsWith(".js")) {
+                    return Json.obj("error", "The script file is not in the project.");
+                }
+                String code = Json.str(in, "code", "").replace("\r\n", "\n").strip();
+                if (code.isEmpty()) {
+                    return Json.obj("error", "No code to add.");
+                }
+                String text = host.readText(f);
+                String after = text.replaceFirst("\\s*$", "") + (text.isBlank() ? "" : "\n\n") + code + "\n";
+                String rel = root.relativize(f).toString().replace('\\', '/');
+                if (!host.replaceOpen(f, after)) {
+                    synchronized (this) {
+                        journal.begin();
+                        journal.file(f);
+                        Files.writeString(f, after);
+                        ChangeJournal.Turn t = journal.end();
+                        if (t != null) {
+                            host.written(root, "Visual Builder: a function added to " + rel + ".", t);
+                        }
+                    }
+                    return Json.obj("message", "Added the function to the end of " + rel + " (Undo is in the Laravel Tools window).");
+                }
+                return Json.obj("message", "Added the function to the end of " + rel + " (it is open in NetBeans: Ctrl+Z there undoes it).");
+            }
             case "jssave": {
                 Path f = projectFile(Json.str(in, "file", ""));
                 if (f == null) {
@@ -614,7 +659,9 @@ public final class BuilderServer {
             // the scripts as they are on disk (right line numbers), else as the builder writes them
             PageWriter.Output page = out.get(view);
             String disk = p.read(view);
-            links.scan(view, disk.isEmpty() ? page == null ? "" : page.text : disk);
+            String now = page == null ? "" : page.text;
+            // a page not built yet: its scripts have no file lines to show (they are marked as not built yet)
+            links.scan(view, disk);
             // the files included here and opened for editing, and the pages that include this file
             for (Map<String, Object> inc : Design.openIncludes(d)) {
                 String v = PageWriter.viewPath(inc);
@@ -623,7 +670,11 @@ public final class BuilderServer {
             for (String parent : parents(view)) {
                 links.scan(parent, p.read(parent));
             }
-            js = Json.obj("links", links.links(d, view), "functions", links.functions(), "parents", parents(view));
+            if (!now.equals(disk)) {
+                links.scanUnsaved(view, now);
+            }
+            js = Json.obj("links", links.links(d, view), "functions", links.functions(), "parents", parents(view),
+                    "files", links.loaded());
         } catch (RuntimeException ex) {
             // the page still builds without the JavaScript links
         }

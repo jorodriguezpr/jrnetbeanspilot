@@ -1384,13 +1384,25 @@
             row.className = 'jslink';
             var txt = document.createElement('span');
             txt.innerHTML = '<b>' + esc(l.event) + '</b> \u2192 <code>' + esc(l.handler) + '</code><br><span class="muted">'
-                + esc(l.how) + (l.line ? ' \u00b7 ' + esc(l.file) + ':' + l.line : '') + '</span>';
+                + esc(l.how) + (l.line ? ' \u00b7 ' + esc(l.file) + ':' + l.line : '') + (l.unsaved
+                ? ' \u00b7 not built yet' : '') + '</span>';
             row.appendChild(txt);
             var codeBtn = document.createElement('button');
             codeBtn.type = 'button';
             codeBtn.textContent = 'Code';
             codeBtn.title = 'See and change this JavaScript here';
-            codeBtn.addEventListener('click', function () { showJs(n, [l]); });
+            codeBtn.addEventListener('click', function () {
+                if (l.unsaved) {
+                    var holder = scriptPartWith(l.handler);
+                    if (holder) {
+                        showBlade(holder);
+                    } else {
+                        status('The script is not built yet: Build page writes it, then its code can be shown.', 'err');
+                    }
+                    return;
+                }
+                showJs(n, [l]);
+            });
             row.appendChild(codeBtn);
             if (l.line) {
                 var open = document.createElement('button');
@@ -1407,10 +1419,13 @@
         if (links.length > 1) {
             box.appendChild(actionButton('All the JavaScript of this part', function () { showJs(n, links); }));
         }
+        newFunctionBox(box, n, links);
         var fns = (lastPreview && lastPreview.js && lastPreview.js.functions) || [];
         var evKey = t === 'form' ? 'onsubmit' : (t === 'button' || t === 'submit') ? 'onclick' : 'onchange';
         var current = (attrs[evKey] || '').replace(/\(.*$/, '').replace(/^return\s+/, '');
-        var choices = [['', '(nothing)']].concat(fns.map(function (f) { return [f.name, f.name + '()  \u00b7 ' + f.file + ':' + f.line]; }));
+        var choices = [['', '(nothing)']].concat(fns.map(function (f) {
+            return [f.name, f.name + '()  \u00b7 ' + f.file + (f.line ? ':' + f.line : ' (not built yet)')];
+        }));
         if (current && !fns.some(function (f) { return f.name === current; })) {
             choices.push([current, current + '() (not found in the scripts)']);
         }
@@ -1477,6 +1492,297 @@
                     }
                 }});
         }
+    }
+
+    // ------------------------------------------------------------ a new function for an event
+
+    var EVENTS = {
+        button: ['click', 'dblclick', 'mouseenter', 'mouseleave', 'focus', 'blur', 'keydown'],
+        form: ['submit', 'reset', 'input', 'change'],
+        typing: ['input', 'change', 'keyup', 'keydown', 'focus', 'blur', 'click'],
+        picking: ['change', 'click', 'focus', 'blur']
+    };
+    var PICKING = ['select', 'multiselect', 'checkbox', 'toggle', 'checkboxes', 'radio', 'file', 'color', 'date', 'time',
+        'datetime'];
+    var EVENT_TEXT = {click: 'click (clicked)', dblclick: 'dblclick (double-clicked)', mouseenter: 'mouseenter (mouse over it)',
+        mouseleave: 'mouseleave (mouse leaves)', focus: 'focus (gets the focus)', blur: 'blur (loses the focus)',
+        keydown: 'keydown (a key pressed)', keyup: 'keyup (a key released)', input: 'input (typed in)',
+        change: 'change (changed)', submit: 'submit (sent)', reset: 'reset (cleared)'};
+
+    function partEvents(t) {
+        if (t === 'button' || t === 'submit') {
+            return EVENTS.button;
+        }
+        if (t === 'form') {
+            return EVENTS.form;
+        }
+        if (t === 'hidden' || FIELD_TYPES.indexOf(t) < 0) {
+            return [];
+        }
+        return PICKING.indexOf(t) >= 0 ? EVENTS.picking : EVENTS.typing;
+    }
+
+    /** The part is repeated (line items): one id for many rows, so no function is tied to it here. */
+    function inRepeater(n) {
+        var hit = false;
+        walk(design, function (x) {
+            if (x.type === 'repeater' && contains(x, n.id)) {
+                hit = true;
+                return false;
+            }
+        });
+        return hit;
+    }
+
+    /** Every HTML id the page's parts have (fields: their name). */
+    function usedIds(except) {
+        var ids = {};
+        walk(design, function (x) {
+            if (x === except) {
+                return;
+            }
+            if (x.attrs && x.attrs.id) {
+                ids[x.attrs.id] = true;
+            }
+            if (FIELD_TYPES.indexOf(x.type) >= 0 && x.name) {
+                ids[x.name] = true;
+            }
+        });
+        return ids;
+    }
+
+    /** The id the part has in the page, or '' when it has none (buttons and forms get one only when asked). */
+    function partHtmlId(n) {
+        if (n.attrs && n.attrs.id) {
+            return n.attrs.id;
+        }
+        return FIELD_TYPES.indexOf(n.type) >= 0 ? (n.name || '') : '';
+    }
+
+    function newHtmlId(n) {
+        var base = slug(n.type === 'form' ? (n.title || design.title || 'main') + ' form'
+            : (n.text || n.label || n.type) + ' button', '-') || 'part';
+        if (/^[0-9]/.test(base)) {
+            base = 'p-' + base;
+        }
+        var ids = usedIds(n);
+        var id = base;
+        for (var k = 2; ids[id]; k++) {
+            id = base + '-' + k;
+        }
+        return id;
+    }
+
+    /** Where the last page script (no src, JavaScript) of a Blade text ends: the index of its </script>, or -1. */
+    function scriptEnd(html) {
+        var re = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+        var m;
+        var at = -1;
+        while ((m = re.exec(html || '')) !== null) {
+            var tag = m[1];
+            var type = /\btype\s*=\s*["']?([^"'\s>]+)/i.exec(tag);
+            if (/\bsrc\s*=/i.test(tag) || type && !/^(text\/javascript|application\/javascript|module)$/i.test(type[1])) {
+                continue;
+            }
+            at = m.index + m[0].length - '</script>'.length;
+        }
+        return at;
+    }
+
+    /** The code added at the end of the script that ends at {@code at}, with the script's own indent. */
+    function addToScript(html, at, code) {
+        var open = html.toLowerCase().lastIndexOf('<script', at);
+        var inside = html.slice(html.indexOf('>', open) + 1, at);
+        var ind = /\n([ \t]*)\S/.exec(inside);
+        var pad = ind ? ind[1] : '';
+        var closePad = /([ \t]*)$/.exec(html.slice(0, at))[1];
+        var body = code.replace(/\s+$/, '').split('\n').map(function (l) { return l ? pad + l : l; }).join('\n');
+        return html.slice(0, at).replace(/\s*$/, '') + '\n\n' + body + '\n' + closePad + html.slice(at);
+    }
+
+    /**
+     * The Blade text that holds a page script with this text: a Blade code part, or the page's frame (what is
+     * around its content, such as @push('scripts')), as a part-like object the Blade window can change.
+     */
+    function scriptPartWith(text) {
+        var out = null;
+        walk(design, function (x) {
+            if (x.type === 'html' && x.html && x.html.indexOf(text) >= 0 && /<script\b/i.test(x.html)) {
+                out = x;
+            }
+        });
+        if (!out && design.frame) {
+            ['before', 'after'].forEach(function (k) {
+                var h = design.frame[k] || '';
+                if (!out && h.indexOf(text) >= 0 && /<script\b/i.test(h)) {
+                    out = {type: 'html', html: h, frame: k};
+                }
+            });
+        }
+        return out;
+    }
+
+    /**
+     * Adds the code to the page's last script: around the content (@push('scripts') ...), else in a Blade code
+     * part, else in a new script at the end of the page.
+     */
+    function addPageScript(code) {
+        var f = design.frame;
+        if (f) {
+            var keys = ['after', 'before'];
+            for (var i = 0; i < keys.length; i++) {
+                var at0 = scriptEnd(f[keys[i]]);
+                if (at0 >= 0) {
+                    f[keys[i]] = addToScript(f[keys[i]], at0, code);
+                    return 'Added the function at the end of the page\'s script.';
+                }
+            }
+        }
+        var holder = null;
+        walk(design, function (x) {
+            if (x.type === 'html' && x.html && scriptEnd(x.html) >= 0
+                    && /<\/script>\s*(?:@endpush|@endprepend|@endsection|@stop|@show)?\s*$/i.test(x.html)) {
+                holder = x;
+            }
+        });
+        if (holder) {
+            holder.html = addToScript(holder.html, scriptEnd(holder.html), code);
+            return 'Added the function at the end of the page\'s script.';
+        }
+        var part = {type: 'html', html: '<script>\n' + code.replace(/\s+$/, '') + '\n</script>'};
+        part.id = newId();
+        kids(design).push(part);
+        return 'Added the function in a new script at the end of the page.';
+    }
+
+    /** Under the part's JavaScript: a function for an event, made and shown in the code window. */
+    function newFunctionBox(box, n, links) {
+        var events = partEvents(n.type);
+        if (!events.length) {
+            return;
+        }
+        var wrap = document.createElement('div');
+        wrap.className = 'newfn';
+        if (inRepeater(n)) {
+            var rep = document.createElement('p');
+            rep.className = 'muted';
+            rep.style.fontSize = '12px';
+            rep.textContent = 'A part of the line items repeats on every row, so a function is not tied to its id here.';
+            box.appendChild(rep);
+            return;
+        }
+        var has = {};
+        links.forEach(function (l) { has[l.event] = true; });
+        var first = events.filter(function (e) { return !has[e]; })[0] || events[0];
+        var title = document.createElement('div');
+        title.className = 'newfn-title';
+        title.textContent = links.length ? 'Another event' : 'Make a function for an event';
+        wrap.appendChild(title);
+        var evSel = document.createElement('select');
+        evSel.className = 'newfn-event';
+        events.forEach(function (e) {
+            var o = document.createElement('option');
+            o.value = e;
+            o.textContent = (EVENT_TEXT[e] || e) + (has[e] ? ' \u00b7 has one' : '');
+            evSel.appendChild(o);
+        });
+        evSel.value = first;
+        var lbl = document.createElement('label');
+        lbl.textContent = 'Event';
+        lbl.appendChild(evSel);
+        wrap.appendChild(lbl);
+        var whereSel = document.createElement('select');
+        whereSel.className = 'newfn-where';
+        var files = (lastPreview && lastPreview.js && lastPreview.js.files) || [];
+        [['', 'This page\'s script']].concat(files.map(function (f) { return [f, f]; }))
+            .forEach(function (c) {
+                var o = document.createElement('option');
+                o.value = c[0];
+                o.textContent = c[1];
+                whereSel.appendChild(o);
+            });
+        var wl = document.createElement('label');
+        wl.textContent = 'Put it in';
+        wl.appendChild(whereSel);
+        wrap.appendChild(wl);
+        var id = partHtmlId(n);
+        var group = (n.type === 'radio' || n.type === 'checkboxes') && n.name;
+        var go = actionButton('Make the function', function () {
+            showNewFunction(n, evSel.value, whereSel.value);
+        });
+        go.className = 'newfn-go';
+        wrap.appendChild(go);
+        var note = document.createElement('div');
+        note.className = 'note muted';
+        note.style.fontSize = '11px';
+        note.textContent = 'The function is tied to ' + (group ? 'the part by its name ' + n.name : id ? 'the part\'s id #' + id
+            : 'the part by a new id (#' + newHtmlId(n) + ')') + ' and shown in the code window first: Update code adds it, '
+            + 'Cancel leaves everything as it was.';
+        wrap.appendChild(note);
+        box.appendChild(wrap);
+    }
+
+    /** The new function in the code window: Update code puts it in the page's script or the chosen file. */
+    function showNewFunction(n, event, file) {
+        var token = ++jsToken;
+        jsPart = n;
+        jsSections = [];
+        var id = partHtmlId(n);
+        var newIdFor = '';
+        if (!id && !((n.type === 'radio' || n.type === 'checkboxes') && n.name)) {
+            newIdFor = newHtmlId(n);
+            id = newIdFor;
+        }
+        var body = $('jsBody');
+        body.innerHTML = '<p class="muted">Making the function ...</p>';
+        $('jsTitle').textContent = 'New function for ' + (KIND[n.type] || n.type) + (n.label ? ' \u201c' + n.label + '\u201d'
+            : n.text ? ' \u201c' + n.text + '\u201d' : '');
+        $('jsSub').textContent = event + ' \u2192 ' + (file || 'this page\'s script');
+        $('jsInfo').textContent = '';
+        $('jsUpdate').disabled = true;
+        $('jsOpen').hidden = true;
+        $('jsModal').hidden = false;
+        var part = {type: n.type, name: n.name || '', label: n.label || '', text: n.text || '', title: n.title || ''};
+        var taken = jsFunctions().map(function (f) { return f.name; });
+        api('jsevent', {part: part, partId: id, event: event, taken: taken}).then(function (r) {
+            if (token !== jsToken) {
+                return;
+            }
+            body.innerHTML = '';
+            var sec = document.createElement('div');
+            sec.className = 'jssec';
+            var h = document.createElement('h5');
+            h.textContent = 'function ' + r['function'] + ' \u00b7 ' + (file ? 'added at the end of ' + file
+                : 'added to the page\'s script');
+            sec.appendChild(h);
+            var ed = codeEditor(r.code.replace(/\s+$/, ''), 1);
+            ed.classList.add('newcode');
+            sec.appendChild(ed);
+            var note = document.createElement('div');
+            note.className = 'note muted';
+            note.style.fontSize = '11px';
+            note.textContent = (newIdFor ? 'The part gets the id ' + newIdFor + ' (Build page or Live writes it). ' : '')
+                + (file ? 'Update code adds the code to ' + file + ' now.' : 'Update code adds it to the page (Undo takes it '
+                + 'back); Build page or Live writes it into the file.');
+            sec.appendChild(note);
+            body.appendChild(sec);
+            var ta = ed.querySelector('textarea');
+            jsSections.push({kind: 'new', textarea: ta, value: ta.value, file: file, newId: newIdFor, fn: r['function']});
+            $('jsUpdate').disabled = false;
+            ta.focus();
+            var at = ta.value.indexOf('// Your code here.');
+            if (at >= 0) {
+                ta.setSelectionRange(at, at + '// Your code here.'.length);
+            }
+        }, function (e) {
+            if (token === jsToken) {
+                body.innerHTML = '';
+                var er = document.createElement('p');
+                er.className = 'muted';
+                er.textContent = e.message;
+                body.appendChild(er);
+            }
+        });
     }
 
     // ------------------------------------------------------------ the JavaScript window
@@ -1700,7 +2006,7 @@
         jsSections = [];
         var code = n.html || '';
         var place = bladePlace(code);
-        $('jsTitle').textContent = 'Blade code';
+        $('jsTitle').textContent = n.frame ? 'Blade code around the page\'s content' : 'Blade code';
         $('jsSub').textContent = place ? 'Written in ' + place.file + ' from line ' + place.line
             + ' (the lines around it are as the page writes them)' : 'Written as it is where the part is on the page';
         $('jsInfo').textContent = '';
@@ -1842,13 +2148,25 @@
     function jsChanged() {
         return jsSections.filter(function (j) {
             return j.kind === 'attr' || j.kind === 'directive' ? j.input.value !== j.value
-                : j.kind === 'blade' || j.kind === 'part' ? j.textarea.value !== j.value : j.textarea.value !== j.code.code;
+                : j.kind === 'blade' || j.kind === 'part' || j.kind === 'new' ? j.textarea.value !== j.value
+                : j.textarea.value !== j.code.code;
         });
+    }
+
+    /** What Update code writes: the changed code, and a new function even when it was not changed. */
+    function jsPending() {
+        var out = jsChanged();
+        jsSections.forEach(function (j) {
+            if (j.kind === 'new' && out.indexOf(j) < 0 && j.textarea.value.trim()) {
+                out.push(j);
+            }
+        });
+        return out;
     }
 
     function jsDirty() {
         var n = jsChanged().length;
-        $('jsUpdate').disabled = n === 0;
+        $('jsUpdate').disabled = jsPending().length === 0;
         $('jsInfo').textContent = n ? n + ' changed' : '';
     }
 
@@ -1862,7 +2180,7 @@
 
     /** Writes each changed piece of code into its file, one after the other (the files are checked first). */
     function updateJs() {
-        var changed = jsChanged();
+        var changed = jsPending();
         if (!changed.length) {
             return;
         }
@@ -1889,6 +2207,33 @@
                     }
                     attrs = true;
                     msgs.push('Changed the Blade line of the include.');
+                    return null;
+                }
+                if (j.kind === 'new') {
+                    var code = j.textarea.value.replace(/\r\n/g, '\n');
+                    var giveId = function () {
+                        if (j.newId) {
+                            jsPart.attrs = jsPart.attrs || {};
+                            jsPart.attrs.id = j.newId;
+                            attrs = true;
+                            msgs.push('The part has the id ' + j.newId + ' now.');
+                        }
+                    };
+                    if (j.file) {
+                        return api('jsappend', {file: j.file, code: code}).then(function (r) {
+                            msgs.push(r.message);
+                            giveId();
+                        });
+                    }
+                    msgs.push(addPageScript(code));
+                    giveId();
+                    attrs = true;
+                    return null;
+                }
+                if (j.kind === 'blade' && jsPart.frame && design.frame) {
+                    design.frame[jsPart.frame] = j.textarea.value;
+                    attrs = true;
+                    msgs.push('Changed the script of the page.');
                     return null;
                 }
                 if (j.kind === 'blade') {

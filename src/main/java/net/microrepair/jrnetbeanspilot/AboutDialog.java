@@ -41,7 +41,7 @@ import org.openide.awt.HtmlBrowser;
 public final class AboutDialog {
 
     /** The plugin's version (the same as in pom.xml: a test checks it). */
-    public static final String VERSION = "0.9.0";
+    public static final String VERSION = "0.10.0";
     public static final String PROJECT_URL = "https://github.com/jorodriguezpr/jrnetbeanspilot";
 
     private AboutDialog() {

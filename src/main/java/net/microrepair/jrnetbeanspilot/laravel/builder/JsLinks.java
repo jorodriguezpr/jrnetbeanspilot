@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -53,17 +54,28 @@ public final class JsLinks {
         public final String file;
         public final int line;
         public final String how;
+        /** Only in the page as the builder writes it now (not built yet): no file line to show. */
+        public final boolean unsaved;
 
         Link(String event, String handler, String file, int line, String how) {
+            this(event, handler, file, line, how, false);
+        }
+
+        Link(String event, String handler, String file, int line, String how, boolean unsaved) {
             this.event = event;
             this.handler = handler;
             this.file = file;
             this.line = line;
             this.how = how;
+            this.unsaved = unsaved;
         }
 
         Map<String, Object> json() {
-            return Json.obj("event", event, "handler", handler, "file", file, "line", line, "how", how);
+            Map<String, Object> m = Json.obj("event", event, "handler", handler, "file", file, "line", line, "how", how);
+            if (unsaved) {
+                m.put("unsaved", true);
+            }
+            return m;
         }
     }
 
@@ -74,13 +86,23 @@ public final class JsLinks {
         final String handler;
         final String file;
         final int line;
+        final boolean unsaved;
 
         Bound(String selector, String event, String handler, String file, int line) {
+            this(selector, event, handler, file, line, false);
+        }
+
+        Bound(String selector, String event, String handler, String file, int line, boolean unsaved) {
             this.selector = selector;
             this.event = event;
             this.handler = handler;
             this.file = file;
             this.line = line;
+            this.unsaved = unsaved;
+        }
+
+        boolean same(Bound o) {
+            return selector.equals(o.selector) && event.equals(o.event) && handler.equals(o.handler);
         }
     }
 
@@ -116,6 +138,8 @@ public final class JsLinks {
     private final List<Bound> bound = new ArrayList<>();
     private final List<Map<String, Object>> functions = new ArrayList<>();
     private final Set<String> seenFiles = new HashSet<>();
+    /** The local script files the pages load (script src, asset(), @vite), for new functions. */
+    private final Set<String> loaded = new LinkedHashSet<>();
 
     public JsLinks(Path root) {
         this.root = root;
@@ -136,7 +160,9 @@ public final class JsLinks {
                 if (src.find()) {
                     String f = src.group(1) != null ? src.group(1) : src.group(2);
                     if (!f.matches("(?i)(https?:)?//.*") && !f.contains("{{")) {
-                        readFile("public/" + f.replaceFirst("^/+", "").replaceFirst("\\?.*$", ""));
+                        String rel = "public/" + f.replaceFirst("^/+", "").replaceFirst("\\?.*$", "");
+                        readFile(rel);
+                        loadedFile(rel);
                     }
                 }
             }
@@ -146,6 +172,7 @@ public final class JsLinks {
                     String f = part.strip().replaceAll("^['\"]|['\"]$", "");
                     if (f.endsWith(".js") || f.endsWith(".ts")) {
                         readFile(f);
+                        loadedFile(f);
                     }
                 }
             }
@@ -164,6 +191,41 @@ public final class JsLinks {
                 }).sorted().limit(MAX_FILES).forEach(p -> readFile(root.relativize(p).toString().replace('\\', '/')));
             } catch (IOException ex) {
                 // what was read stays
+            }
+        }
+        return this;
+    }
+
+    private void loadedFile(String rel) {
+        Path f = root.resolve(rel).normalize();
+        if (f.startsWith(root) && Files.isRegularFile(f) && rel.endsWith(".js") && !rel.endsWith(".min.js")) {
+            loaded.add(rel);
+        }
+    }
+
+    /**
+     * The scripts of the page as the builder writes it now, when that is not the file on disk yet: the listeners
+     * and functions that are not on disk are added, marked as not built yet (their lines are not in a file).
+     */
+    public JsLinks scanUnsaved(String pageRel, String pageText) {
+        if (pageText == null || pageText.isEmpty()) {
+            return this;
+        }
+        JsLinks now = new JsLinks(root);
+        Matcher sm = SCRIPT.matcher(pageText);
+        while (sm.find()) {
+            if (!sm.group(2).isBlank()) {
+                now.read(pageRel, 1, sm.group(2));
+            }
+        }
+        for (Bound b : now.bound) {
+            if (bound.stream().noneMatch(b::same)) {
+                bound.add(new Bound(b.selector, b.event, b.handler, pageRel, 0, true));
+            }
+        }
+        for (Map<String, Object> f : now.functions) {
+            if (functions.stream().noneMatch(x -> x.get("name").equals(f.get("name")))) {
+                functions.add(Json.obj("name", f.get("name"), "file", pageRel, "line", 0, "unsaved", true));
             }
         }
         return this;
@@ -400,7 +462,7 @@ public final class JsLinks {
                     boolean submitOfForm = t.equals("form") && b.event.equals("submit") && !fid.isEmpty()
                             && b.selector.equals("#" + fid);
                     if (submitOfForm || matches(b.selector, keys)) {
-                        links.add(new Link(b.event, b.handler, b.file, b.line, b.selector).json());
+                        links.add(new Link(b.event, b.handler, b.file, b.line, b.selector, b.unsaved).json());
                     }
                 }
                 if (!links.isEmpty()) {
@@ -413,5 +475,10 @@ public final class JsLinks {
 
     public List<Map<String, Object>> functions() {
         return functions;
+    }
+
+    /** The local .js files the scanned pages load. */
+    public List<String> loaded() {
+        return new ArrayList<>(loaded);
     }
 }

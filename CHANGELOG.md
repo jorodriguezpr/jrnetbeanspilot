@@ -6,6 +6,16 @@
 
 # Changelog
 
+## 0.10.0 - 2026-12-23
+
+- **Make a function for an event** in the Visual Builder: a button, form or field with no script shows a box in the Part tab under JavaScript. Pick the event (click, submit, input, change, keyup, focus ...), then pick where the code goes: the page's script, or a local .js file the page loads.
+  - **Make the function** writes a function named after the part's id and the event. It also writes the line that ties it to the part by its id, or by name for radio buttons and check boxes. The body starts with what that event usually needs.
+  - A button or form with no id gets one from its text.
+  - The code opens in the code window first. **Update code** adds it and **Cancel** leaves everything as it was.
+  - Page code goes at the end of the page's last script (`@push('scripts')` included), and Undo takes it back. File code is added to the end of the file at once.
+  - The handler shows in the Part tab right away, marked **not built yet** until the page is built. Its **Code** opens the script that holds it.
+  - Parts that already have a handler can add one for **Another event**.
+
 ## 0.9.0 - 2026-12-23
 
 - **Edit code for every part of the Visual Builder**: the **</>** button of a part on the page, or **Edit code** at the top of the Part tab, opens its code in the code window with **Cancel** and **Update code**. That includes blocks, headings, fields, forms, cards, tab headers, tabs, columns and includes.

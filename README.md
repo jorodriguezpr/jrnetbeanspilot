@@ -179,6 +179,18 @@ In Agent mode, a request a template covers (CRUD, field, relationship, list, pol
   - Nothing is written when the file changed since the window opened.
   - **All the JavaScript of this part** shows every handler at once.
 
+  **Make a function for an event**: a button, form or field shows this box in the Part tab under JavaScript. It is open when nothing is connected yet, and titled **Another event** when something is.
+  - Choose the **Event**. Each kind of part lists its own: click, dblclick, mouseenter and more for buttons; submit, reset, input and change for forms; input, change, keyup, keydown, focus and blur for fields. The usual one is chosen first.
+  - Choose **Put it in**: the page's script, or one of the local .js files the page loads.
+  - **Make the function** writes a function named after the part's id and the event (`saveButtonClick`, `cityInput`). It also writes the line that ties it to the part by its id when the page loads. Radio buttons and check boxes are tied by their name.
+  - The body starts with what the event usually needs (the value, the checked boxes, the form's data, the Enter key), with the cursor on its first line.
+  - A button or form with no id gets one from its text (`check-button`), and the window says so.
+  - The function opens in the code window first. **Update code** adds it, and **Cancel** leaves everything as it was.
+  - Code for the page goes at the end of the page's last script, the one in `@push('scripts')` included, keeping its indent. If the page has no script, a new one goes at the end of the page. Undo takes it back, and Build page or Live writes it.
+  - Code for a .js file is added at its end at once (Ctrl+Z in NetBeans, or Undo in the Laravel Tools window).
+  - The handler shows in the Part tab right away. Until the page is built it is marked **not built yet**, and **Code** opens the script that holds it.
+  - Line-items fields repeat on every row, so they are left out.
+
   **Edit code** opens the code of any part in the same window. It is the **</>** button of the part on the page, and the button at the top of the Part tab. Double-clicking a **Blade code** part opens it too.
   - The code shows at its line in the view the page makes, between the lines around it.
   - **Update code** (off until something changes) reads the code back into the page, and Undo takes it back. **Cancel** leaves it as it was.
