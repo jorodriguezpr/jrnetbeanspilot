@@ -940,6 +940,32 @@ public final class BladeWriter {
         return nodes(Design.children(d));
     }
 
+    /** The code one part writes in design d (a part of a module is written as on its edit page). */
+    public String partCode(Map<String, Object> d, Map<String, Object> n) {
+        prepare(d);
+        String t = Design.type(n);
+        if (t.equals("button") || t.equals("submit")) {
+            return (aire(n) ? aireButton(n) : withAttrs(button(n), n, "button")) + "\n";
+        }
+        return node(n);
+    }
+
+    /** The code of a list of parts (what is inside a column, a tab or an included file). */
+    public String partsCode(Map<String, Object> d, List<Map<String, Object>> list) {
+        prepare(d);
+        return nodes(list);
+    }
+
+    private void prepare(Map<String, Object> d) {
+        design = d;
+        data.clear();
+        tabsScript = false;
+        rowsScript = false;
+        routeBase = Json.str(d, "name", "page");
+        String k = Design.kind(d);
+        mode = k.equals("module") ? "edit" : k.equals("modal") ? "modal" : "page";
+    }
+
     // ---------------------------------------------------------------- parts
 
     private String nodes(List<Map<String, Object>> list) {

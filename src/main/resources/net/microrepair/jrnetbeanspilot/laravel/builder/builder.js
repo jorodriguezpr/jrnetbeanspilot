@@ -373,6 +373,7 @@
             tools.appendChild(tool('\u2195', 'Drag to move', null, 'grip'));
             tools.appendChild(tool('\u2191', 'Move up (Alt+Up)', function () { move(n.id, -1); }));
             tools.appendChild(tool('\u2193', 'Move down (Alt+Down)', function () { move(n.id, 1); }));
+            tools.appendChild(tool('</>', 'Edit code', function () { select(n.id); showPartCode(n); }, 'codetool'));
             tools.appendChild(tool('\u29c9', 'Copy (Ctrl+D)', function () { duplicate(n.id); }));
             tools.appendChild(tool('\u2715', 'Remove (Del)', function () { remove(n.id); }));
             el.appendChild(tools);
@@ -1172,6 +1173,9 @@
         var h = document.createElement('h4');
         h.textContent = KIND[n.type];
         box.appendChild(h);
+        var eb = actionButton('Edit code', function () { showPartCode(n); });
+        eb.title = 'Show the code of this part in a window, change it there and press Update code';
+        box.appendChild(eb);
         var t = n.type;
         if (FIELD_TYPES.indexOf(t) >= 0) {
             prop(box, 'type', 'Kind of field', 'select', n, {choices: FIELD_TYPES.map(function (x) { return [x, KIND[x]]; }),
@@ -1254,7 +1258,6 @@
             prop(box, 'model', 'Line model (its own table)', 'text', n, {note: 'For example InvoiceLine: a table with a key to '
                 + 'the page\'s model, and a hasMany relation. Empty: the lines are saved as a list in one column.'});
         } else if (t === 'html') {
-            box.appendChild(actionButton('Edit code', function () { showBlade(n); }));
             prop(box, 'html', 'Blade code (written as it is)', 'area', n, {rows: 14});
         } else if (t === 'include') {
             prop(box, 'directive', 'Blade line', 'text', n, {note: 'Written as it is, for example @include(\'orders.filters\', [\'open\' => true])',
@@ -1655,7 +1658,7 @@
      * around it (null when it is not found, for example before the first preview).
      */
     function bladePlace(code) {
-        var mine = code.replace(/\r/g, '').split('\n');
+        var mine = code.replace(/\r/g, '').replace(/\s+$/, '').split('\n');
         var first = 0;
         while (first < mine.length && !mine[first].trim()) {
             first++;
@@ -1726,10 +1729,120 @@
         ed.querySelector('textarea').focus();
     }
 
+    /** The code of any part in the window: what the builder writes for it, read back into the part on Update code. */
+    function showPartCode(n) {
+        if (n.type === 'html') {
+            showBlade(n);
+            return;
+        }
+        if (n.type === 'include' && !n.open) {
+            showIncludeFile(n);
+            return;
+        }
+        var token = ++jsToken;
+        jsPart = n;
+        jsSections = [];
+        var body = $('jsBody');
+        body.innerHTML = '<p class="muted">Reading the code ...</p>';
+        $('jsTitle').textContent = 'Code of ' + (KIND[n.type] || n.type) + (n.label ? ' \u201c' + n.label + '\u201d' : n.text
+            ? ' \u201c' + n.text + '\u201d' : n.title ? ' \u201c' + n.title + '\u201d' : '');
+        $('jsSub').textContent = '';
+        $('jsInfo').textContent = '';
+        $('jsUpdate').disabled = true;
+        $('jsOpen').hidden = true;
+        $('jsModal').hidden = false;
+        api('partcode', {design: design, id: n.id, css: $('cssSel').value}).then(function (r) {
+            if (token !== jsToken) {
+                return;
+            }
+            r.code = r.code.replace(/\s+$/, '');
+            var place = bladePlace(r.code);
+            $('jsSub').textContent = [r.what, place ? 'Written in ' + place.file + ' from line ' + place.line : '']
+                .filter(Boolean).join(' \u00b7 ');
+            body.innerHTML = '';
+            var sec = document.createElement('div');
+            sec.className = 'jssec';
+            if (place && place.before.trim()) {
+                sec.appendChild(ctx(place.before, place.beforeLine));
+            }
+            var ed = codeEditor(r.code, place ? place.line : 1);
+            sec.appendChild(ed);
+            if (place && place.after.trim()) {
+                sec.appendChild(ctx(place.after, place.afterLine));
+            }
+            var note = document.createElement('div');
+            note.className = 'note muted';
+            note.style.fontSize = '11px';
+            note.textContent = 'Update code reads the code back into the page (Undo takes it back); settings the code does not '
+                + 'show, like extra rules, are kept. Build page or Live writes it into the file.';
+            sec.appendChild(note);
+            body.appendChild(sec);
+            jsSections.push({kind: 'part', textarea: ed.querySelector('textarea'), value: r.code, id: n.id});
+            ed.querySelector('textarea').focus();
+        }, function (e) {
+            if (token === jsToken) {
+                body.innerHTML = '';
+                var er = document.createElement('p');
+                er.className = 'muted';
+                er.textContent = e.message;
+                body.appendChild(er);
+            }
+        });
+    }
+
+    /** An include that is not opened here: its Blade line and its own file, which Update code writes. */
+    function showIncludeFile(n) {
+        var token = ++jsToken;
+        jsPart = n;
+        jsSections = [];
+        var body = $('jsBody');
+        body.innerHTML = '<p class="muted">Reading the file ...</p>';
+        $('jsTitle').textContent = 'Code of the include ' + (n.view || '');
+        $('jsSub').textContent = '';
+        $('jsInfo').textContent = '';
+        $('jsUpdate').disabled = true;
+        $('jsOpen').hidden = false;
+        $('jsModal').hidden = false;
+        api('filecode', {view: n.view || ''}).then(function (r) {
+            if (token !== jsToken) {
+                return;
+            }
+            body.innerHTML = '';
+            var line = {kind: 'directive', title: 'The Blade line (on the page)', value: n.directive || '@include(\'' + n.view + '\')'};
+            var sec = document.createElement('div');
+            sec.className = 'jssec';
+            var h = document.createElement('h5');
+            h.textContent = line.title;
+            sec.appendChild(h);
+            var input = document.createElement('input');
+            input.className = 'jsattr';
+            input.value = line.value;
+            input.addEventListener('input', jsDirty);
+            line.input = input;
+            sec.appendChild(input);
+            body.appendChild(sec);
+            jsSections.push(line);
+            var text = r.text.replace(/\r\n/g, '\n');
+            var lines = text.split('\n').length;
+            body.appendChild(jsSection({kind: 'code', title: 'The included file', code: {file: r.file, start: 0,
+                end: r.text.length, original: r.text, code: text, startLine: 1, endLine: lines, before: '', after: ''}}));
+            $('jsSub').textContent = r.file + ' \u00b7 Update code writes the file now';
+            input.focus();
+        }, function (e) {
+            if (token === jsToken) {
+                body.innerHTML = '';
+                var er = document.createElement('p');
+                er.className = 'muted';
+                er.textContent = e.message;
+                body.appendChild(er);
+            }
+        });
+    }
+
     function jsChanged() {
         return jsSections.filter(function (j) {
-            return j.kind === 'attr' ? j.input.value !== j.value : j.kind === 'blade' ? j.textarea.value !== j.value
-                : j.textarea.value !== j.code.code;
+            return j.kind === 'attr' || j.kind === 'directive' ? j.input.value !== j.value
+                : j.kind === 'blade' || j.kind === 'part' ? j.textarea.value !== j.value : j.textarea.value !== j.code.code;
         });
     }
 
@@ -1759,6 +1872,25 @@
         var attrs = false;
         changed.reduce(function (p, j) {
             return p.then(function () {
+                if (j.kind === 'part') {
+                    return api('partset', {design: design, id: j.id, code: j.textarea.value, css: $('cssSel').value})
+                        .then(function (r) {
+                            design = r.design;
+                            attrs = true;
+                            msgs.push(r.message);
+                        });
+                }
+                if (j.kind === 'directive') {
+                    var v = j.input.value.trim();
+                    jsPart.directive = v;
+                    var vm = /@include(?:If)?\s*\(\s*['"]([^'"]+)['"]/.exec(v);
+                    if (vm) {
+                        jsPart.view = vm[1];
+                    }
+                    attrs = true;
+                    msgs.push('Changed the Blade line of the include.');
+                    return null;
+                }
                 if (j.kind === 'blade') {
                     jsPart.html = j.textarea.value;
                     attrs = true;

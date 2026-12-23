@@ -24,12 +24,16 @@ import java.util.List;
 import net.microrepair.jrnetbeanspilot.AgentTopComponent;
 import org.openide.awt.ActionID;
 import org.openide.awt.ActionReference;
+import org.openide.awt.ActionReferences;
 import org.openide.awt.ActionRegistration;
 
 /** Editor right-click > Copilot Agent > Add Comments (the selection, or the whole file). */
 @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.actions.AgentCommentAction")
 @ActionRegistration(displayName = "Add Comments", lazy = false)
-@ActionReference(path = "Editors/Popup/Copilot Agent", position = 200)
+@ActionReferences({
+    @ActionReference(path = "Editors/Popup/Copilot Agent", position = 200),
+    @ActionReference(path = "Menu/Tools/Copilot App", position = 320)
+})
 public final class AgentCommentAction extends CopilotAction {
 
     public AgentCommentAction() {

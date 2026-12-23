@@ -6,6 +6,21 @@
 
 # Changelog
 
+## 0.9.0 - 2026-12-23
+
+- **Edit code for every part of the Visual Builder**: the **</>** button of a part on the page, or **Edit code** at the top of the Part tab, opens its code in the code window with **Cancel** and **Update code**. That includes blocks, headings, fields, forms, cards, tab headers, tabs, columns and includes.
+  - The code shows at its line in the view the page makes, with the lines around it.
+  - **Update code** reads the code back into the page (no AI), and Undo takes it back.
+  - What the code does not show is kept: extra rules, a select's model, included files opened here.
+  - A field must stay a field, and forms, tabs and line items keep their kind. Otherwise the window explains why and stays open. Other parts can become several parts, or a Blade code part kept word for word.
+  - Tab headers and panes are read together, so they stay linked. A column or tab shows what is inside it.
+  - An include that is not opened here shows its Blade line and its own file, and **Update code** writes the file.
+- **Tools → Copilot App** now holds every action of the plugin:
+  - the Copilot Agent actions (Explain, Add Comments, Write Tests, Optimize);
+  - all the Laravel Tools, the Visual Builder included;
+  - **Settings...**;
+  - **About JR NetBeans Pilot**: the version, developer, web site, GitHub, project page, license and third-party software, and this installation's versions and settings, with **Copy details** for a support request.
+
 ## 0.8.3 - 2026-12-22
 
 - **Edit code for Blade code parts**: double-click a Blade code part, or press **Edit code** in the Part tab, to open its code in the code window.

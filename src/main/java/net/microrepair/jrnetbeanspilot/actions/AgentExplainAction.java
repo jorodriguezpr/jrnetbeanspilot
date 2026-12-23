@@ -24,12 +24,16 @@ import java.util.List;
 import net.microrepair.jrnetbeanspilot.AgentTopComponent;
 import org.openide.awt.ActionID;
 import org.openide.awt.ActionReference;
+import org.openide.awt.ActionReferences;
 import org.openide.awt.ActionRegistration;
 
 /** Editor right-click > Copilot Agent > Explain (the selection, or the whole file). */
 @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.actions.AgentExplainAction")
 @ActionRegistration(displayName = "Explain", lazy = false)
-@ActionReference(path = "Editors/Popup/Copilot Agent", position = 100)
+@ActionReferences({
+    @ActionReference(path = "Editors/Popup/Copilot Agent", position = 100),
+    @ActionReference(path = "Menu/Tools/Copilot App", position = 310, separatorBefore = 305)
+})
 public final class AgentExplainAction extends CopilotAction {
 
     public AgentExplainAction() {

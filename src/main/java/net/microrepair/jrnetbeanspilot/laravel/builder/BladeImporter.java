@@ -437,6 +437,30 @@ public final class BladeImporter {
         return r;
     }
 
+    /**
+     * The parts written in a piece of Blade (the code of one part, changed in the code window). Use a new importer
+     * for each piece. inForm: the piece is inside a form (a plain button sends it).
+     */
+    @SuppressWarnings("unchecked")
+    public List<Map<String, Object>> fragment(String code, boolean inForm) {
+        String text = code.replace("\r\n", "\n");
+        int[] content = {0, text.length()};
+        orig = text;
+        src = aireMarks(blank(text, content), content);
+        Node root = parse(src, 0, src.length());
+        collectLabels(root);
+        collectTabs(root);
+        List<Object> items = convert(root.kids, inForm, "");
+        src = text;
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Object o : items) {
+            if (o instanceof Map) {
+                out.add((Map<String, Object>) o);
+            }
+        }
+        return out;
+    }
+
     /** The same text with @error ... @enderror, @csrf and @method(...) of the content made spaces (places kept). */
     static String blank(String s, int[] content) {
         StringBuilder b = new StringBuilder(s);

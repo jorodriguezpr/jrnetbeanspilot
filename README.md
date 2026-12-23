@@ -36,6 +36,9 @@ It's the NetBeans companion of [JR Copilot Code](https://github.com/jorodriguezp
 | Start a new Copilot chat | Tools → Copilot App |
 | Restart Copilot with accessibility | Tools → Copilot App |
 | Check the connection | Tools → Copilot App |
+| Explain, Add Comments, Write Tests, Optimize (Copilot Agent) | Tools → Copilot App, or the editor's right-click → Copilot Agent |
+| Every Laravel tool, the Visual Builder included | Tools → Copilot App, or Tools → Laravel Tools |
+| Settings, and About (version, developer, license) | Tools → Copilot App |
 
 1. Put the cursor where the code should go, or select code you want changed. The selected code, the file name and the language are sent along with your question.
 2. Type the question. **Enter** sends it; **Shift+Enter** adds a new line.
@@ -176,10 +179,14 @@ In Agent mode, a request a template covers (CRUD, field, relationship, list, pol
   - Nothing is written when the file changed since the window opened.
   - **All the JavaScript of this part** shows every handler at once.
 
-  **Blade code** parts open the same window: double-click the part, or press **Edit code** in the Part tab.
+  **Edit code** opens the code of any part in the same window. It is the **</>** button of the part on the page, and the button at the top of the Part tab. Double-clicking a **Blade code** part opens it too.
   - The code shows at its line in the view the page makes, between the lines around it.
-  - **Update code** (off until something changes) puts the new code in the part, and Undo takes it back. **Cancel** leaves it as it was.
-  - Build page or Live writes it into the file.
+  - **Update code** (off until something changes) reads the code back into the page, and Undo takes it back. **Cancel** leaves it as it was.
+  - What the code does not show is kept: a field's extra rules, a select's model, the included files opened here. A field must still be a field, and a form, tabs or line items must stay what they are. Otherwise the window says why and stays open.
+  - A block, heading or other part can become several parts. Code the builder cannot model becomes a Blade code part, kept word for word.
+  - A column or a tab shows what is inside it. Tab headers and panes are read together, so they stay linked.
+  - An include shows its Blade line and its own file. **Update code** writes that file at once (Ctrl+Z in NetBeans, or Undo in the Laravel Tools window). An include opened here shows its parts as the builder writes them.
+  - Build page or Live writes the page's file.
 
   **Runs when clicked / sent / changed** links a part to one of the page's functions. The part's id, classes and other HTML attributes can be changed in the Part tab, and they are kept when the page is built again.
 

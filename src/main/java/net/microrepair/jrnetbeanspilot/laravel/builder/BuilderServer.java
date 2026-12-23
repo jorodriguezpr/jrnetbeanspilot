@@ -361,6 +361,42 @@ public final class BuilderServer {
                 code.put("file", root.relativize(f).toString().replace('\\', '/'));
                 return code;
             }
+            case "partcode": {
+                Map<String, Object> d = design(in);
+                Design.normalize(d);
+                PartCode pc = new PartCode(p, d, css);
+                PartCode.Spot sp = pc.find(Json.str(in, "id", ""));
+                if (sp == null) {
+                    return Json.obj("error", "The part was not found: show the page again.");
+                }
+                return Json.obj("code", pc.code(sp), "what", PartCode.what(sp.node), "type", Design.type(sp.node));
+            }
+            case "partset": {
+                Map<String, Object> d = design(in);
+                Design.normalize(d);
+                PartCode pc = new PartCode(p, d, css);
+                PartCode.Spot sp = pc.find(Json.str(in, "id", ""));
+                if (sp == null) {
+                    return Json.obj("error", "The part was not found: show the page again.");
+                }
+                String msg;
+                try {
+                    msg = pc.apply(sp, Json.str(in, "code", ""));
+                } catch (IllegalArgumentException e) {
+                    return Json.obj("error", e.getMessage());
+                }
+                List<String> w = Design.normalize(d);
+                return Json.obj("design", d, "message", msg, "warnings", w);
+            }
+            case "filecode": {
+                String view = Json.str(in, "view", "").replace("::", "/");
+                Path f = view.matches("[A-Za-z0-9_\\-./]+") && !view.contains("..")
+                        ? projectFile("resources/views/" + view.replace('.', '/') + ".blade.php") : null;
+                if (f == null || !Files.isRegularFile(f)) {
+                    return Json.obj("error", "The included file was not found in resources/views.");
+                }
+                return Json.obj("file", root.relativize(f).toString().replace('\\', '/'), "text", host.readText(f));
+            }
             case "jssave": {
                 Path f = projectFile(Json.str(in, "file", ""));
                 if (f == null) {
@@ -381,7 +417,7 @@ public final class BuilderServer {
                         Files.writeString(f, after);
                         ChangeJournal.Turn t = journal.end();
                         if (t != null) {
-                            host.written(root, "Visual Builder: JavaScript changed in " + rel + ".", t);
+                            host.written(root, "Visual Builder: code changed in " + rel + ".", t);
                         }
                     }
                     return Json.obj("message", "Updated the code in " + rel + " (Undo is in the Laravel Tools window).");
