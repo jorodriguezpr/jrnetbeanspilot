@@ -176,6 +176,11 @@ In Agent mode, a request a template covers (CRUD, field, relationship, list, pol
   - Nothing is written when the file changed since the window opened.
   - **All the JavaScript of this part** shows every handler at once.
 
+  **Blade code** parts open the same window: double-click the part, or press **Edit code** in the Part tab.
+  - The code shows at its line in the view the page makes, between the lines around it.
+  - **Update code** (off until something changes) puts the new code in the part, and Undo takes it back. **Cancel** leaves it as it was.
+  - Build page or Live writes it into the file.
+
   **Runs when clicked / sent / changed** links a part to one of the page's functions. The part's id, classes and other HTML attributes can be changed in the Part tab, and they are kept when the page is built again.
 
 The builder never replaces a view or controller it did not make. Open a design again with **Open...**, or by running the builder while its JSON is open in the editor.

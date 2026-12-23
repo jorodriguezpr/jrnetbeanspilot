@@ -6,6 +6,13 @@
 
 # Changelog
 
+## 0.8.3 - 2026-12-22
+
+- **Edit code for Blade code parts**: double-click a Blade code part, or press **Edit code** in the Part tab, to open its code in the code window.
+  - The code shows at its line in the view the page makes, with the lines around it.
+  - **Update code** (on only after a change) puts it in the part, and Undo takes it back. **Cancel** leaves it as it was. Esc cancels and Ctrl+S updates.
+  - Build page or Live writes it into the file.
+
 ## 0.8.2 - 2026-12-22
 
 - **The JavaScript window**: **Code**, next to each handler of a part, shows the JavaScript that runs, where it is.

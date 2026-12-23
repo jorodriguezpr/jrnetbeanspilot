@@ -494,7 +494,12 @@
             el.appendChild(pv);
             el.addEventListener('dblclick', function (e) {
                 e.stopPropagation();
-                inline(el, n);
+                if (n.type === 'html') {
+                    select(n.id);
+                    showBlade(n);
+                } else {
+                    inline(el, n);
+                }
             });
         }
         if (n.type === 'card') {
@@ -548,7 +553,7 @@
         if (!shown.replace(/<[^>]*>/g, '').trim() && !/<(table|img|hr|input|select|button)/i.test(shown)) {
             return '<pre class="code">' + esc(code) + '</pre>';
         }
-        return '<div class="rawhtml" title="Blade code (drawn as HTML here). Its code is in the Part tab.">' + shown + '</div>';
+        return '<div class="rawhtml" title="Blade code (drawn as HTML here). Double-click to edit its code.">' + shown + '</div>';
     }
 
     /** The parts of an included file, as they look (not editable here: double-click the include to edit its file). */
@@ -1249,6 +1254,7 @@
             prop(box, 'model', 'Line model (its own table)', 'text', n, {note: 'For example InvoiceLine: a table with a key to '
                 + 'the page\'s model, and a hasMany relation. Empty: the lines are saved as a list in one column.'});
         } else if (t === 'html') {
+            box.appendChild(actionButton('Edit code', function () { showBlade(n); }));
             prop(box, 'html', 'Blade code (written as it is)', 'area', n, {rows: 14});
         } else if (t === 'include') {
             prop(box, 'directive', 'Blade line', 'text', n, {note: 'Written as it is, for example @include(\'orders.filters\', [\'open\' => true])',
@@ -1492,6 +1498,7 @@
         $('jsSub').textContent = links.map(function (l) { return l.event + ' \u2192 ' + l.handler; }).join(' \u00b7 ');
         $('jsInfo').textContent = '';
         $('jsUpdate').disabled = true;
+        $('jsOpen').hidden = false;
         $('jsModal').hidden = false;
         var jobs = [];
         var seen = {};
@@ -1594,26 +1601,39 @@
         if (c.before && c.before.trim()) {
             sec.appendChild(ctx(c.before.replace(/[^\n]*$/, ''), c.beforeLine));
         }
+        var ed = codeEditor(c.code, c.startLine);
+        sec.appendChild(ed);
+        if (c.after && c.after.trim()) {
+            var afterText = c.after;
+            sec.appendChild(ctx(afterText.replace(/^\n/, ''), c.endLine + (afterText.indexOf('\n') === 0 ? 1 : 0)));
+        }
+        j.textarea = ed.querySelector('textarea');
+        jsSections.push(j);
+        return sec;
+    }
+
+    /** A code box with line numbers that starts at startLine; it is marked when its text is not the code any more. */
+    function codeEditor(code, startLine) {
         var ed = document.createElement('div');
         ed.className = 'jsedit';
         var gutter = document.createElement('div');
         gutter.className = 'jsgutter';
         var ta = document.createElement('textarea');
         ta.spellcheck = false;
-        ta.value = c.code;
-        ta.rows = Math.min(28, Math.max(4, c.code.split('\n').length + 1));
+        ta.value = code;
+        ta.rows = Math.min(28, Math.max(4, code.split('\n').length + 1));
         var lines = function () {
             var count = ta.value.split('\n').length;
             var out = [];
             for (var k = 0; k < count; k++) {
-                out.push(c.startLine + k);
+                out.push(startLine + k);
             }
             gutter.textContent = out.join('\n');
         };
         lines();
         ta.addEventListener('input', function () {
             lines();
-            ed.classList.toggle('changed', ta.value !== c.code);
+            ed.classList.toggle('changed', ta.value !== code);
             jsDirty();
         });
         ta.addEventListener('scroll', function () { gutter.scrollTop = ta.scrollTop; });
@@ -1627,19 +1647,89 @@
         });
         ed.appendChild(gutter);
         ed.appendChild(ta);
-        sec.appendChild(ed);
-        if (c.after && c.after.trim()) {
-            var afterText = c.after;
-            sec.appendChild(ctx(afterText.replace(/^\n/, ''), c.endLine + (afterText.indexOf('\n') === 0 ? 1 : 0)));
+        return ed;
+    }
+
+    /**
+     * Where a Blade code part is written in the files the page makes: the file, its first line and a few lines
+     * around it (null when it is not found, for example before the first preview).
+     */
+    function bladePlace(code) {
+        var mine = code.replace(/\r/g, '').split('\n');
+        var first = 0;
+        while (first < mine.length && !mine[first].trim()) {
+            first++;
         }
-        j.textarea = ta;
-        jsSections.push(j);
-        return sec;
+        if (first >= mine.length) {
+            return null;
+        }
+        var files = ((lastPreview && lastPreview.files) || []).filter(function (f) { return /\.blade\.php$/.test(f.path); });
+        for (var i = 0; i < files.length; i++) {
+            var lines = files[i].text.replace(/\r/g, '').split('\n');
+            for (var k = 0; k < lines.length; k++) {
+                if (lines[k].trim() !== mine[first].trim()) {
+                    continue;
+                }
+                var ok = true;
+                for (var m = first + 1; m < mine.length && ok; m++) {
+                    ok = k + m - first < lines.length && lines[k + m - first].trim() === mine[m].trim();
+                }
+                if (!ok) {
+                    continue;
+                }
+                var start = k - first;
+                var end = start + mine.length;
+                while (end > start && !(mine[end - start - 1] || '').trim()) {
+                    end--;
+                }
+                var from = Math.max(0, start - 6);
+                return {file: files[i].path, line: start + 1, before: lines.slice(from, Math.max(0, start)).join('\n'),
+                    beforeLine: from + 1, after: lines.slice(end, end + 6).join('\n'), afterLine: end + 1};
+            }
+        }
+        return null;
+    }
+
+    /** The code of a Blade code part in the same window: Cancel leaves it, Update code puts it in the design. */
+    function showBlade(n) {
+        ++jsToken;
+        jsPart = n;
+        jsSections = [];
+        var code = n.html || '';
+        var place = bladePlace(code);
+        $('jsTitle').textContent = 'Blade code';
+        $('jsSub').textContent = place ? 'Written in ' + place.file + ' from line ' + place.line
+            + ' (the lines around it are as the page writes them)' : 'Written as it is where the part is on the page';
+        $('jsInfo').textContent = '';
+        $('jsUpdate').disabled = true;
+        var body = $('jsBody');
+        body.innerHTML = '';
+        var sec = document.createElement('div');
+        sec.className = 'jssec';
+        if (place && place.before.trim()) {
+            sec.appendChild(ctx(place.before, place.beforeLine));
+        }
+        var ed = codeEditor(code, place ? place.line : 1);
+        sec.appendChild(ed);
+        if (place && place.after.trim()) {
+            sec.appendChild(ctx(place.after, place.afterLine));
+        }
+        var note = document.createElement('div');
+        note.className = 'note muted';
+        note.style.fontSize = '11px';
+        note.textContent = 'Update code changes the part (Undo takes it back); Build page or Live writes it into the file.';
+        sec.appendChild(note);
+        body.appendChild(sec);
+        jsSections.push({kind: 'blade', textarea: ed.querySelector('textarea'), value: code});
+        $('jsOpen').hidden = true;
+        $('jsModal').hidden = false;
+        ed.querySelector('textarea').focus();
     }
 
     function jsChanged() {
         return jsSections.filter(function (j) {
-            return j.kind === 'attr' ? j.input.value !== j.value : j.textarea.value !== j.code.code;
+            return j.kind === 'attr' ? j.input.value !== j.value : j.kind === 'blade' ? j.textarea.value !== j.value
+                : j.textarea.value !== j.code.code;
         });
     }
 
@@ -1669,6 +1759,12 @@
         var attrs = false;
         changed.reduce(function (p, j) {
             return p.then(function () {
+                if (j.kind === 'blade') {
+                    jsPart.html = j.textarea.value;
+                    attrs = true;
+                    msgs.push('Changed the Blade code of the part.');
+                    return null;
+                }
                 if (j.kind === 'attr') {
                     jsPart.attrs = jsPart.attrs || {};
                     jsPart.attrs[j.attr] = j.input.value;
