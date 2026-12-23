@@ -169,6 +169,13 @@ In Agent mode, a request a template covers (CRUD, field, relationship, list, pol
   - listeners attached by id, class, name or form, through `getElementById`, `querySelector`, jQuery or delegated events;
   - in the page's own scripts, the files it loads, and resources/js and public/js.
 
+  **Code** (next to each handler in the Part tab) opens a window with that JavaScript where it is: the listener (also a `function () { ... }` written inline), and the function it calls.
+  - The code shows with its file's line numbers, between a few lines before and after.
+  - Change it there and press **Update code**, which stays off until something changes. **Cancel** closes without writing.
+  - The code is written back into its own file. When that file is open in NetBeans, the change goes into the editor (Ctrl+Z undoes it); otherwise the Laravel Tools window offers Undo.
+  - Nothing is written when the file changed since the window opened.
+  - **All the JavaScript of this part** shows every handler at once.
+
   **Runs when clicked / sent / changed** links a part to one of the page's functions. The part's id, classes and other HTML attributes can be changed in the Part tab, and they are kept when the page is built again.
 
 The builder never replaces a view or controller it did not make. Open a design again with **Open...**, or by running the builder while its JSON is open in the editor.

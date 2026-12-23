@@ -95,6 +95,18 @@
     </aside>
 </main>
 
+<div class="modal-back" id="jsModal" hidden>
+    <div class="jsdialog" role="dialog" aria-modal="true" aria-labelledby="jsTitle">
+        <div class="jshead"><b id="jsTitle">JavaScript</b><span class="muted" id="jsSub"></span></div>
+        <div class="jsbody" id="jsBody"></div>
+        <div class="jsfoot">
+            <button id="jsOpen" title="Show this code in the NetBeans editor">Open in NetBeans</button>
+            <span class="muted" id="jsInfo"></span>
+            <button id="jsCancel" class="right" title="Close without changing anything (Esc)">Cancel</button>
+            <button id="jsUpdate" class="primary" disabled title="Write the changed code into its file (Ctrl+S)">Update code</button>
+        </div>
+    </div>
+</div>
 <footer class="status" id="status">Starting...</footer>
 <script src="/builder.js"></script>
 </body>

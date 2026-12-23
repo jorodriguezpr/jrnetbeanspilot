@@ -781,6 +781,17 @@ public final class LaravelTools {
             public void open(Path file, int line) {
                 new NbIde().open(file, line);
             }
+
+            @Override
+            public String readText(Path file) throws IOException {
+                String open = new NbIde().openText(file);
+                return open != null ? open : Files.readString(file);
+            }
+
+            @Override
+            public boolean replaceOpen(Path file, String text) {
+                return new NbIde().replaceOpenText(file, text);
+            }
         };
     }
 }

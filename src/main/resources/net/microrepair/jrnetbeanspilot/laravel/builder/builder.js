@@ -1377,6 +1377,12 @@
             txt.innerHTML = '<b>' + esc(l.event) + '</b> \u2192 <code>' + esc(l.handler) + '</code><br><span class="muted">'
                 + esc(l.how) + (l.line ? ' \u00b7 ' + esc(l.file) + ':' + l.line : '') + '</span>';
             row.appendChild(txt);
+            var codeBtn = document.createElement('button');
+            codeBtn.type = 'button';
+            codeBtn.textContent = 'Code';
+            codeBtn.title = 'See and change this JavaScript here';
+            codeBtn.addEventListener('click', function () { showJs(n, [l]); });
+            row.appendChild(codeBtn);
             if (l.line) {
                 var open = document.createElement('button');
                 open.type = 'button';
@@ -1389,6 +1395,9 @@
             }
             box.appendChild(row);
         });
+        if (links.length > 1) {
+            box.appendChild(actionButton('All the JavaScript of this part', function () { showJs(n, links); }));
+        }
         var fns = (lastPreview && lastPreview.js && lastPreview.js.functions) || [];
         var evKey = t === 'form' ? 'onsubmit' : (t === 'button' || t === 'submit') ? 'onclick' : 'onchange';
         var current = (attrs[evKey] || '').replace(/\(.*$/, '').replace(/^return\s+/, '');
@@ -1459,6 +1468,234 @@
                     }
                 }});
         }
+    }
+
+    // ------------------------------------------------------------ the JavaScript window
+
+    var jsSections = [];
+    var jsPart = null;
+    var jsToken = 0;
+
+    function jsFunctions() {
+        return (lastPreview && lastPreview.js && lastPreview.js.functions) || [];
+    }
+
+    /** The code of the links: the listener where it is, the function it calls, inline attributes. */
+    function showJs(n, links) {
+        var token = ++jsToken;
+        jsPart = n;
+        jsSections = [];
+        var body = $('jsBody');
+        body.innerHTML = '<p class="muted">Reading the code ...</p>';
+        $('jsTitle').textContent = 'JavaScript of ' + (KIND[n.type] || n.type) + (n.text ? ' \u201c' + n.text + '\u201d' : n.name
+            ? ' ' + n.name : '');
+        $('jsSub').textContent = links.map(function (l) { return l.event + ' \u2192 ' + l.handler; }).join(' \u00b7 ');
+        $('jsInfo').textContent = '';
+        $('jsUpdate').disabled = true;
+        $('jsModal').hidden = false;
+        var jobs = [];
+        var seen = {};
+        var fns = jsFunctions();
+        var addFunction = function (name) {
+            fns.filter(function (f) { return f.name === name; }).forEach(function (f) {
+                var key = f.file + ':' + f.line;
+                if (!seen[key]) {
+                    seen[key] = true;
+                    jobs.push({kind: 'function', title: 'function ' + name, file: f.file, line: f.line});
+                }
+            });
+        };
+        links.forEach(function (l) {
+            if (l.how.indexOf('inline ') === 0) {
+                jobs.push({kind: 'attr', title: l.how.slice(7) + ' (on the part)', attr: l.how.slice(7), value: l.handler});
+                var re = /([A-Za-z_$][\w$]*)\s*\(/g;
+                var m;
+                while ((m = re.exec(l.handler)) !== null) {
+                    addFunction(m[1]);
+                }
+            } else if (l.line) {
+                var key = l.file + ':' + l.line;
+                if (!seen[key]) {
+                    seen[key] = true;
+                    jobs.push({kind: 'code', title: l.event + ' \u2192 ' + l.handler + ' (' + l.how + ')', file: l.file, line: l.line});
+                }
+                if (/^[A-Za-z_$][\w$.]*$/.test(l.handler)) {
+                    addFunction(l.handler.replace(/^window\./, ''));
+                }
+            }
+        });
+        Promise.all(jobs.map(function (j) {
+            if (j.kind === 'attr') {
+                return Promise.resolve(j);
+            }
+            return api('jscode', {file: j.file, line: j.line}).then(function (r) {
+                j.code = r;
+                return j;
+            }, function (e) {
+                j.error = e.message;
+                return j;
+            });
+        })).then(function (all) {
+            if (token !== jsToken) {
+                return; // a newer window was asked for
+            }
+            body.innerHTML = '';
+            if (!all.length) {
+                body.innerHTML = '<p class="muted">No code to show.</p>';
+            }
+            all.forEach(function (j) { body.appendChild(jsSection(j)); });
+            var first = body.querySelector('textarea, input.jsattr');
+            if (first) {
+                first.focus();
+            }
+        });
+    }
+
+    function ctx(text, firstLine) {
+        var pre = document.createElement('pre');
+        pre.className = 'jsctx';
+        var lines = text.replace(/\n$/, '').split('\n');
+        pre.innerHTML = lines.map(function (l, k) {
+            return '<span class="ln">' + (firstLine + k) + '</span>' + esc(l);
+        }).join('\n');
+        return pre;
+    }
+
+    function jsSection(j) {
+        var sec = document.createElement('div');
+        sec.className = 'jssec';
+        var h = document.createElement('h5');
+        h.textContent = j.title + (j.code ? ' \u00b7 ' + j.code.file + ':' + j.code.startLine + (j.code.endLine > j.code.startLine
+            ? '-' + j.code.endLine : '') : '');
+        sec.appendChild(h);
+        if (j.error) {
+            var er = document.createElement('p');
+            er.className = 'muted';
+            er.textContent = j.error;
+            sec.appendChild(er);
+            return sec;
+        }
+        if (j.kind === 'attr') {
+            var input = document.createElement('input');
+            input.className = 'jsattr';
+            input.value = j.value;
+            input.addEventListener('input', jsDirty);
+            j.input = input;
+            jsSections.push(j);
+            sec.appendChild(input);
+            var note = document.createElement('div');
+            note.className = 'note muted';
+            note.style.fontSize = '11px';
+            note.textContent = 'The ' + j.attr + ' attribute of the part: Update code changes it here (Build page or Live writes it).';
+            sec.appendChild(note);
+            return sec;
+        }
+        var c = j.code;
+        if (c.before && c.before.trim()) {
+            sec.appendChild(ctx(c.before.replace(/[^\n]*$/, ''), c.beforeLine));
+        }
+        var ed = document.createElement('div');
+        ed.className = 'jsedit';
+        var gutter = document.createElement('div');
+        gutter.className = 'jsgutter';
+        var ta = document.createElement('textarea');
+        ta.spellcheck = false;
+        ta.value = c.code;
+        ta.rows = Math.min(28, Math.max(4, c.code.split('\n').length + 1));
+        var lines = function () {
+            var count = ta.value.split('\n').length;
+            var out = [];
+            for (var k = 0; k < count; k++) {
+                out.push(c.startLine + k);
+            }
+            gutter.textContent = out.join('\n');
+        };
+        lines();
+        ta.addEventListener('input', function () {
+            lines();
+            ed.classList.toggle('changed', ta.value !== c.code);
+            jsDirty();
+        });
+        ta.addEventListener('scroll', function () { gutter.scrollTop = ta.scrollTop; });
+        ta.addEventListener('keydown', function (e) {
+            if (e.key === 'Tab') {
+                e.preventDefault();
+                var s0 = ta.selectionStart;
+                ta.setRangeText('    ', s0, ta.selectionEnd, 'end');
+                ta.dispatchEvent(new Event('input'));
+            }
+        });
+        ed.appendChild(gutter);
+        ed.appendChild(ta);
+        sec.appendChild(ed);
+        if (c.after && c.after.trim()) {
+            var afterText = c.after;
+            sec.appendChild(ctx(afterText.replace(/^\n/, ''), c.endLine + (afterText.indexOf('\n') === 0 ? 1 : 0)));
+        }
+        j.textarea = ta;
+        jsSections.push(j);
+        return sec;
+    }
+
+    function jsChanged() {
+        return jsSections.filter(function (j) {
+            return j.kind === 'attr' ? j.input.value !== j.value : j.textarea.value !== j.code.code;
+        });
+    }
+
+    function jsDirty() {
+        var n = jsChanged().length;
+        $('jsUpdate').disabled = n === 0;
+        $('jsInfo').textContent = n ? n + ' changed' : '';
+    }
+
+    function closeJs(force) {
+        if (!force && jsChanged().length && !window.confirm('Close without updating the changed code?')) {
+            return;
+        }
+        $('jsModal').hidden = true;
+        jsSections = [];
+    }
+
+    /** Writes each changed piece of code into its file, one after the other (the files are checked first). */
+    function updateJs() {
+        var changed = jsChanged();
+        if (!changed.length) {
+            return;
+        }
+        $('jsUpdate').disabled = true;
+        $('jsInfo').textContent = 'Updating ...';
+        var msgs = [];
+        var attrs = false;
+        changed.reduce(function (p, j) {
+            return p.then(function () {
+                if (j.kind === 'attr') {
+                    jsPart.attrs = jsPart.attrs || {};
+                    jsPart.attrs[j.attr] = j.input.value;
+                    attrs = true;
+                    msgs.push('Changed ' + j.attr + ' of the part.');
+                    return null;
+                }
+                return api('jssave', {file: j.code.file, start: j.code.start, end: j.code.end, original: j.code.original,
+                    code: j.textarea.value}).then(function (r) { msgs.push(r.message); });
+            });
+        }, Promise.resolve()).then(function () {
+            closeJs(true);
+            if (attrs) {
+                changedDesign();
+            } else {
+                schedulePreview();
+            }
+            status(msgs.join(' '), 'ok');
+        }).catch(function (e) {
+            $('jsInfo').textContent = '';
+            $('jsUpdate').disabled = false;
+            fail(e);
+        });
+    }
+
+    function changedDesign() {
+        changed();
     }
 
     function actionButton(text, fn) {
@@ -1924,6 +2161,24 @@
             design.preview_url = e.target.value.trim();
             dirty = true;
             reloadApp();
+        });
+        $('jsCancel').addEventListener('click', function () { closeJs(false); });
+        $('jsUpdate').addEventListener('click', updateJs);
+        $('jsOpen').addEventListener('click', function () {
+            var j = jsSections.filter(function (x) { return x.code; })[0];
+            if (j) {
+                api('openfile', {file: j.code.file, line: j.code.startLine}).then(function (r) { status(r.message, 'ok'); }).catch(fail);
+            }
+        });
+        $('jsModal').addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                e.stopPropagation();
+                closeJs(false);
+            } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+                e.preventDefault();
+                e.stopPropagation();
+                updateJs();
+            }
         });
         $('btnUndo').addEventListener('click', undo);
         $('btnRedo').addEventListener('click', redo);

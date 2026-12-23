@@ -79,6 +79,16 @@ public final class BuilderServer {
         /** Show a project file in the editor at a line (any thread). */
         default void open(Path file, int line) {
         }
+
+        /** The file's text as the editor has it when it is open there (unsaved changes too), else from disk. */
+        default String readText(Path file) throws IOException {
+            return Files.readString(file);
+        }
+
+        /** Put the text in the file's open editor (one undo, then saved); false when the file is not open. */
+        default boolean replaceOpen(Path file, String text) {
+            return false;
+        }
     }
 
     private static final String RES = "/net/microrepair/jrnetbeanspilot/laravel/builder/";
@@ -333,6 +343,51 @@ public final class BuilderServer {
                 host.open(f, Math.max(0, Json.num(in, "line", 0)));
                 return Json.obj("message", "Opened " + root.relativize(f).toString().replace('\\', '/') + " in NetBeans.");
             }
+            case "jscode": {
+                Path f = projectFile(Json.str(in, "file", ""));
+                if (f == null) {
+                    return Json.obj("error", "The file is not in the project.");
+                }
+                String text = host.readText(f);
+                int line = Json.num(in, "line", 0);
+                String fn = Json.str(in, "function", "");
+                if (line <= 0 && !fn.isEmpty()) {
+                    line = JsCode.definition(text, fn);
+                }
+                Map<String, Object> code = line > 0 ? JsCode.at(text, line) : null;
+                if (code == null) {
+                    return Json.obj("error", "The code was not found in " + Json.str(in, "file", "") + ".");
+                }
+                code.put("file", root.relativize(f).toString().replace('\\', '/'));
+                return code;
+            }
+            case "jssave": {
+                Path f = projectFile(Json.str(in, "file", ""));
+                if (f == null) {
+                    return Json.obj("error", "The file is not in the project.");
+                }
+                String text = host.readText(f);
+                String after = JsCode.replace(text, Json.num(in, "start", -1), Json.num(in, "end", -1),
+                        Json.str(in, "original", ""), Json.str(in, "code", ""));
+                if (after == null) {
+                    return Json.obj("error", "The file changed since the code was shown: close this window and show the "
+                            + "code again.");
+                }
+                String rel = root.relativize(f).toString().replace('\\', '/');
+                if (!host.replaceOpen(f, after)) {
+                    synchronized (this) {
+                        journal.begin();
+                        journal.file(f);
+                        Files.writeString(f, after);
+                        ChangeJournal.Turn t = journal.end();
+                        if (t != null) {
+                            host.written(root, "Visual Builder: JavaScript changed in " + rel + ".", t);
+                        }
+                    }
+                    return Json.obj("message", "Updated the code in " + rel + " (Undo is in the Laravel Tools window).");
+                }
+                return Json.obj("message", "Updated the code in " + rel + " (it is open in NetBeans: Ctrl+Z there undoes it).");
+            }
             case "readdb":
                 DbSchema.read(root, "", host.php(), host.schemaCache(), new CommandRunner(), 120);
                 return state(profile());
@@ -473,6 +528,12 @@ public final class BuilderServer {
                     "fields", Design.fields(d).size()));
             includes(p, d, out, depth + 1);
         }
+    }
+
+    /** A file of the project (no path outside it), or null. */
+    private Path projectFile(String rel) {
+        Path f = root.resolve(rel).normalize();
+        return f.startsWith(root) && Files.isRegularFile(f) ? f : null;
     }
 
     /** APP_URL of the project's .env (or the address of php artisan serve). */

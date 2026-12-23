@@ -6,6 +6,16 @@
 
 # Changelog
 
+## 0.8.2 - 2026-12-22
+
+- **The JavaScript window**: **Code**, next to each handler of a part, shows the JavaScript that runs, where it is.
+  - It shows the whole listener, also an inline `function () { ... }`, and the function it calls, with the file's line numbers and a few lines around.
+  - Change it there and press **Update code** (on only after a change), or **Cancel**.
+  - The code goes back into its own file, often the main page. That is the open NetBeans editor (Ctrl+Z undoes it) or the file on disk (Undo in the Laravel Tools window).
+  - A file changed in the meantime is never overwritten.
+  - Esc cancels and Ctrl+S updates. **All the JavaScript of this part** shows every handler together.
+- Functions are listed at their own line (the line before could be shown when the definition started a line).
+
 ## 0.8.1 - 2026-12-22
 
 - **Edit included files inside the page**: double-click an include (or **Edit it here**) and its parts become editable in place, without closing the main page.

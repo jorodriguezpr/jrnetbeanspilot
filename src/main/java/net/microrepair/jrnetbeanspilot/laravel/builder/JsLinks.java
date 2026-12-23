@@ -240,8 +240,9 @@ public final class JsLinks {
         }
         Matcher fm = FUNC.matcher(js);
         while (fm.find()) {
-            String name = fm.group(1) != null ? fm.group(1) : fm.group(2) != null ? fm.group(2) : fm.group(3);
-            int line = firstLine + line(lines, fm.start()) - 1;
+            int grp = fm.group(1) != null ? 1 : fm.group(2) != null ? 2 : 3;
+            String name = fm.group(grp);
+            int line = firstLine + line(lines, fm.start(grp)) - 1; // the name's line (the match may start on the line before)
             if (functions.stream().noneMatch(x -> x.get("name").equals(name) && x.get("file").equals(file))) {
                 functions.add(Json.obj("name", name, "file", file, "line", line));
             }

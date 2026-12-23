@@ -184,3 +184,25 @@ textarea { width: 100%; resize: vertical; }
 .rawhtml img { max-width: 100%; }
 
 .node.include-open { border: 2px solid #a5b4fc; background: #fbfbff; }
+
+.modal-back { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); z-index: 100; display: flex;
+    align-items: flex-start; justify-content: center; padding: 4vh 3vw; }
+.modal-back[hidden] { display: none; }
+.jsdialog { background: #fff; border-radius: 10px; width: min(1100px, 100%); max-height: 92vh; display: flex;
+    flex-direction: column; box-shadow: 0 20px 50px rgba(0, 0, 0, .3); }
+.jshead { padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; gap: 10px; align-items: baseline; }
+.jsbody { padding: 10px 16px; overflow: auto; flex: 1; }
+.jsfoot { padding: 10px 16px; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; }
+.jssec { margin-bottom: 14px; }
+.jssec h5 { margin: 4px 0 6px; font-size: 13px; }
+.jsctx, .jsedit { font: 12px/1.5 Consolas, "Cascadia Mono", monospace; }
+.jsctx { margin: 0; color: #94a3b8; background: #f8fafc; white-space: pre; overflow-x: auto; padding: 2px 0; }
+.jsctx span.ln, .jsgutter { color: #cbd5e1; display: inline-block; width: 44px; text-align: right; padding-right: 8px;
+    user-select: none; }
+.jsedit { display: flex; border: 1px solid #a5b4fc; border-radius: 6px; background: #0f172a; }
+.jsgutter { color: #64748b; padding: 6px 8px 6px 0; white-space: pre; overflow: hidden; background: #111827;
+    border-radius: 6px 0 0 6px; }
+.jsedit textarea { flex: 1; border: 0; background: transparent; color: #e2e8f0; padding: 6px 8px; resize: vertical;
+    white-space: pre; overflow: auto; min-height: 80px; outline: none; font: inherit; tab-size: 4; }
+.jsedit.changed { border-color: #f59e0b; }
+.jsattr { width: 100%; font: 12px/1.5 Consolas, monospace; }
