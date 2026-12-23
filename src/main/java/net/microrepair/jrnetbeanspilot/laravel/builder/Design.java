@@ -123,10 +123,40 @@ public final class Design {
             String t = type(c);
             if (FIELDS.contains(t) || t.equals(REPEATER)) {
                 out.add(c);
-            } else {
-                collectFields(c, out);
+            } else if (!t.equals("include")) {
+                collectFields(c, out); // an include opened here is another file's parts
             }
         }
+    }
+
+    /** Every node of this file (not inside includes opened here), in page order. */
+    public static List<Map<String, Object>> own(Map<String, Object> root) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        ownWalk(root, out);
+        return out;
+    }
+
+    private static void ownWalk(Map<String, Object> n, List<Map<String, Object>> out) {
+        for (Map<String, Object> c : children(n)) {
+            out.add(c);
+            if (!type(c).equals("include")) {
+                ownWalk(c, out);
+            }
+        }
+    }
+
+    /** The included files opened for editing in this page (an include with its parts): each as its own design. */
+    @SuppressWarnings("unchecked")
+    public static List<Map<String, Object>> openIncludes(Map<String, Object> d) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> n : own(d)) {
+            if (type(n).equals("include") && Json.bool(n, "open", false) && n.get("include_design") instanceof Map) {
+                Map<String, Object> inc = copy((Map<String, Object>) n.get("include_design"));
+                inc.put("items", n.get("children") instanceof List ? n.get("children") : new ArrayList<>());
+                out.add(inc);
+            }
+        }
+        return out;
     }
 
     public static String kind(Map<String, Object> d) {
@@ -161,7 +191,7 @@ public final class Design {
     /** The forms of the page. */
     public static List<Map<String, Object>> forms(Map<String, Object> design) {
         List<Map<String, Object>> out = new ArrayList<>();
-        for (Map<String, Object> n : all(design)) {
+        for (Map<String, Object> n : own(design)) {
             if (type(n).equals("form")) {
                 out.add(n);
             }
@@ -399,6 +429,9 @@ public final class Design {
                 // field names are the keys of one form's request: unique within a form
                 n.put("children", fix(n, t, inForm || t.equals("form"), ids, next, warn, t.equals("form") ? new HashSet<>()
                         : names));
+            } else if (t.equals("include") && Json.bool(n, "open", false)) {
+                // an included file opened here: its own parts, with names of their own
+                n.put("children", fix(n, "page", false, ids, next, warn, new HashSet<>()));
             } else if (!t.equals(REPEATER)) {
                 n.remove("children");
             }

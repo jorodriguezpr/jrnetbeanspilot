@@ -6,6 +6,17 @@
 
 # Changelog
 
+## 0.8.1 - 2026-12-22
+
+- **Edit included files inside the page**: double-click an include (or **Edit it here**) and its parts become editable in place, without closing the main page.
+  - **Edit all included files here** (Page tab) opens them all.
+  - Build page and Live write the page and every included file opened in it, each with its own design.
+  - **Open it alone** is still there.
+- **JavaScript where it is**: the buttons and forms of included files get their handlers from the main page's scripts (and from the included files and JS files). Line numbers come from the files on disk, so **Open** goes to the right line.
+  - Delegated jQuery handlers (`$(document).on("click", "#id", ...)`) are found too.
+  - An included file opened alone also reads the scripts of the pages that include it.
+- **Field names of existing pages never change by themselves**: renaming a label renames the field only for fields made in the builder.
+
 ## 0.8.0 - 2026-12-22
 
 Visual Builder: tabs and includes of existing pages.

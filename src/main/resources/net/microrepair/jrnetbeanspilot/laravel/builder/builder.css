@@ -182,3 +182,5 @@ textarea { width: 100%; resize: vertical; }
 .rawhtml table { width: 100%; border-collapse: collapse; }
 .rawhtml th, .rawhtml td { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; }
 .rawhtml img { max-width: 100%; }
+
+.node.include-open { border: 2px solid #a5b4fc; background: #fbfbff; }

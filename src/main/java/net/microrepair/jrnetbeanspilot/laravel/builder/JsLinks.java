@@ -100,6 +100,10 @@ public final class JsLinks {
             + "|\\.\\s*forEach\\(\\s*\\(?\\s*(\\w+)\\s*\\)?\\s*=>\\s*\\{?\\s*\\10\\s*\\.\\s*addEventListener\\(\\s*['\"`](\\w+)['\"`]\\s*,\\s*([\\w$.]+)?)");
     private static final Pattern VAR = Pattern.compile("(?:const|let|var)\\s+([\\w$]+)\\s*=\\s*$");
     private static final Pattern DELEGATE = Pattern.compile("(?:document|window|document\\.body)\\s*\\.\\s*addEventListener\\(\\s*['\"`](\\w+)['\"`]");
+    /** $(document).on("click", "#save", fn) and the same on window, body or html. */
+    private static final Pattern JQ_DELEGATE = Pattern.compile("(?:\\$|jQuery)\\(\\s*(?:document|window|document\\.body|(['\"`])"
+            + "(?:body|html)\\1)\\s*\\)\\s*\\.\\s*on\\(\\s*(['\"`])([\\w.: ]+)\\2\\s*,\\s*(['\"`])(.+?)\\4\\s*,\\s*"
+            + "(?:async\\s+)?([\\w$.]+)?");
     private static final Pattern MATCHES = Pattern.compile("\\.\\s*(?:matches|closest)\\(\\s*(['\"`])(.+?)\\1\\s*\\)");
     private static final Pattern FUNC = Pattern.compile("(?:^|[^\\w$.])function\\s+([\\w$]+)\\s*\\("
             + "|(?:const|let|var)\\s+([\\w$]+)\\s*=\\s*(?:async\\s*)?(?:function\\b|\\([^)]*\\)\\s*=>|[\\w$]+\\s*=>)"
@@ -215,6 +219,14 @@ public final class JsLinks {
             while (u.find()) {
                 bind(v.getValue(), js.substring(u.end(), Math.min(js.length(), u.end() + 300)), file, firstLine
                         + line(lines, u.start()) - 1);
+            }
+        }
+        Matcher jq = JQ_DELEGATE.matcher(js);
+        while (jq.find()) {
+            String handler = jq.group(6);
+            for (String ev : jq.group(3).strip().split("\\s+")) {
+                bound.add(new Bound(jq.group(5), ev.replaceFirst("\\..*$", ""), handler == null || handler.equals("function")
+                        ? "(inline function)" : handler, file, firstLine + line(lines, jq.start()) - 1));
             }
         }
         Matcher dm = DELEGATE.matcher(js);

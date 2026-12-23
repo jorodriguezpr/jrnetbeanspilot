@@ -155,7 +155,12 @@ In Agent mode, a request a template covers (CRUD, field, relationship, list, pol
   - New parts can be written as Aire or as plain HTML: choose this for the page in the Page tab, and per part in the Part tab.
 - **Tabs and includes in existing pages**: Bootstrap tabs are read as one tabs part, also when their header (`data-bs-toggle="tab"` or `"pill"` links) is in another place than the panes, such as the card's header.
   - Each tab keeps its pane id, link id, icon and classes, and the Duplicate a Tab BEGIN / END comments stay with their tab.
-  - `@include('view', [...])` lines become include parts that show the included file's parts on the page (its Aire forms too). Double-click one to edit that file in the builder.
+  - `@include('view', [...])` lines become include parts that show the included file's parts on the page (its Aire forms too).
+    - Double-click an include (or **Edit it here**) to edit that file inside the page, without closing it; **Edit all included files here** in the Page tab opens them all.
+    - Build page and Live write every changed file: the page and each included file, each with its own design.
+    - **Open it alone** opens just the included file.
+  - The JavaScript of buttons inside included files is found where it is, often in the main page's scripts, including delegated `$(document).on('click', '#id', ...)` handlers. **Open** goes to that line of the real file.
+  - An included file opened alone also finds the scripts of the pages that include it.
   - Wrappers with their own classes (cards, card headers, flex rows ...) are kept as written.
   - Blade code parts are drawn as the HTML they hold.
 - **App (live)**: next to Design, shows the page from your running app with its real CSS, JavaScript and data. The address comes from APP_URL and can be changed. With Live on, the app reloads after each change; for a page written by hand, Live asks first, and Undo is in NetBeans.

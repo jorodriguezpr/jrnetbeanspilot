@@ -386,6 +386,50 @@ public final class BuilderServer {
     }
 
     private final Map<String, Object[]> includeCache = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, Object[]> parentCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static boolean handwritten(LaravelProfile p, Map<String, Object> d) {
+        String source = Json.str(d, "source_view", "");
+        return !source.isEmpty() && !p.read(source).isEmpty() && BladeWriter.madeBy(p.read(source)).isEmpty();
+    }
+
+    /**
+     * The views that @include this view (their scripts often hold the JavaScript of the included buttons). Looked up
+     * once a minute at most.
+     */
+    List<String> parents(String viewRel) {
+        if (viewRel == null || !viewRel.startsWith("resources/views/") || !viewRel.endsWith(".blade.php")) {
+            return List.of();
+        }
+        Object[] c = parentCache.get(viewRel);
+        if (c != null && System.currentTimeMillis() - (long) c[0] < 60_000) {
+            @SuppressWarnings("unchecked")
+            List<String> cached = (List<String>) c[1];
+            return cached;
+        }
+        String name = viewRel.substring("resources/views/".length(), viewRel.length() - ".blade.php".length()).replace('/', '.');
+        java.util.regex.Pattern inc = java.util.regex.Pattern.compile("@include(?:If|When|Unless|First)?\\s*\\([^)]*['\"]"
+                + java.util.regex.Pattern.quote(name) + "['\"]");
+        List<String> out = new ArrayList<>();
+        Path dir = root.resolve("resources/views");
+        if (Files.isDirectory(dir)) {
+            try (Stream<Path> s = Files.walk(dir, 8)) {
+                s.filter(x -> x.getFileName().toString().endsWith(".blade.php")).limit(3000).forEach(x -> {
+                    try {
+                        if (Files.size(x) < 600_000 && inc.matcher(Files.readString(x)).find()) {
+                            out.add(root.relativize(x).toString().replace('\\', '/'));
+                        }
+                    } catch (IOException | RuntimeException ex) {
+                        // not readable: left out
+                    }
+                });
+            } catch (IOException ex) {
+                // none found
+            }
+        }
+        parentCache.put(viewRel, new Object[] {System.currentTimeMillis(), out});
+        return out;
+    }
 
     /**
      * The parts of the files the page includes (@include('view')), for the canvas: view -> {file, title, items}
@@ -469,14 +513,27 @@ public final class BuilderServer {
         String view = PageWriter.viewPath(d);
         Map<String, Object> js = Json.obj();
         try {
+            JsLinks links = new JsLinks(root);
+            // the scripts as they are on disk (right line numbers), else as the builder writes them
             PageWriter.Output page = out.get(view);
-            JsLinks links = new JsLinks(root).scan(view, page == null ? "" : page.text);
-            js = Json.obj("links", links.links(d, view), "functions", links.functions());
+            String disk = p.read(view);
+            links.scan(view, disk.isEmpty() ? page == null ? "" : page.text : disk);
+            // the files included here and opened for editing, and the pages that include this file
+            for (Map<String, Object> inc : Design.openIncludes(d)) {
+                String v = PageWriter.viewPath(inc);
+                links.scan(v, p.read(v));
+            }
+            for (String parent : parents(view)) {
+                links.scan(parent, p.read(parent));
+            }
+            js = Json.obj("links", links.links(d, view), "functions", links.functions(), "parents", parents(view));
         } catch (RuntimeException ex) {
             // the page still builds without the JavaScript links
         }
-        String source = Json.str(d, "source_view", "");
-        boolean handwritten = !source.isEmpty() && !p.read(source).isEmpty() && BladeWriter.madeBy(p.read(source)).isEmpty();
+        boolean handwritten = handwritten(p, d);
+        for (Map<String, Object> inc : Design.openIncludes(d)) {
+            handwritten |= handwritten(p, inc);
+        }
         Map<String, Object> inc = Json.obj();
         try {
             includes(p, d, inc, 0);

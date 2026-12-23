@@ -111,11 +111,35 @@ public final class PageWriter {
             return Design.kind(d).equals("modal") ? List.of(LivewireWriter.viewPath(d)) : List.of(LivewireWriter.viewPath(d),
                     LivewireWriter.hostPath(d));
         }
+        List<String> out = new ArrayList<>();
         if (!Design.kind(d).equals("module")) {
-            return List.of(viewPath(d));
+            out.add(viewPath(d));
+        } else {
+            String base = "resources/views/" + Json.str(d, "view", "records").replace('.', '/') + "/";
+            out.addAll(List.of(base + "index.blade.php", base + "create.blade.php", base + "edit.blade.php",
+                    base + "show.blade.php"));
         }
-        String base = "resources/views/" + Json.str(d, "view", "records").replace('.', '/') + "/";
-        return List.of(base + "index.blade.php", base + "create.blade.php", base + "edit.blade.php", base + "show.blade.php");
+        for (Map<String, Object> inc : Design.openIncludes(d)) {
+            for (String v : viewPaths(inc)) {
+                if (!out.contains(v)) {
+                    out.add(v);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** The design as saved: included files opened here are saved in their own design, not in this one. */
+    static Map<String, Object> saved(Map<String, Object> d) {
+        Map<String, Object> c = Design.copy(d);
+        for (Map<String, Object> n : Design.own(c)) {
+            if (Design.type(n).equals("include")) {
+                n.remove("children");
+                n.remove("open");
+                n.remove("include_design");
+            }
+        }
+        return c;
     }
 
     public static String controllerPath(Map<String, Object> d) {
@@ -129,7 +153,17 @@ public final class PageWriter {
     /** Why the views cannot be written ("" = they can). */
     public String viewBlocked(Map<String, Object> d) {
         String name = Json.str(d, "name", "");
+        for (Map<String, Object> inc : Design.openIncludes(d)) {
+            Design.normalize(inc);
+            String why = viewBlocked(inc);
+            if (!why.isEmpty()) {
+                return why;
+            }
+        }
         for (String path : viewPaths(d)) {
+            if (Design.openIncludes(d).stream().anyMatch(inc -> viewPaths(inc).contains(path))) {
+                continue;
+            }
             if (!p.exists(path)) {
                 continue;
             }
@@ -154,8 +188,16 @@ public final class PageWriter {
     public Map<String, Output> files(Map<String, Object> d, String css) {
         Map<String, Output> out = new LinkedHashMap<>();
         Map<String, Output> apiOut = new LinkedHashMap<>();
-        out.put(designPath(d), new Output(Json.write(d) + "\n", "The builder's design (open it again in the Visual "
+        out.put(designPath(d), new Output(Json.write(saved(d)) + "\n", "The builder's design (open it again in the Visual "
                 + "Builder)"));
+        // included files opened in this page: each written to its own file (with its own design)
+        Map<String, Output> includes = new LinkedHashMap<>();
+        for (Map<String, Object> inc : Design.openIncludes(d)) {
+            Design.normalize(inc);
+            for (Map.Entry<String, Output> e : files(inc, css).entrySet()) {
+                includes.putIfAbsent(e.getKey(), e.getValue());
+            }
+        }
         String theCss = css == null || css.isBlank() ? Json.str(d, "css", "") : css;
         BladeWriter bw = new BladeWriter(p, theCss);
         String kind = Design.kind(d);
@@ -175,6 +217,7 @@ public final class PageWriter {
             out.putAll(new LivewireWriter(p, bw.css()).files(d));
             out.putAll(apiOut);
             apiOut.clear();
+            includes.forEach(out::putIfAbsent);
             return out;
         }
         if (kind.equals("module")) {
@@ -203,6 +246,7 @@ public final class PageWriter {
             }
         }
         out.putAll(apiOut);
+        includes.forEach(out::putIfAbsent);
         return out;
     }
 

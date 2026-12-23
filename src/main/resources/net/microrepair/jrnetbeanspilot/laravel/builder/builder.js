@@ -149,7 +149,8 @@
             if (fn(list[k], list, k, n) === false) {
                 return false;
             }
-            if (CONTAINERS.indexOf(list[k].type) >= 0 && walk(list[k], fn, n) === false) {
+            if ((CONTAINERS.indexOf(list[k].type) >= 0 || list[k].type === 'include' && list[k].open)
+                && walk(list[k], fn, n) === false) {
                 return false;
             }
         }
@@ -168,7 +169,7 @@
     }
 
     function contains(node, id) {
-        if (!node || CONTAINERS.indexOf(node.type) < 0) {
+        if (!node || CONTAINERS.indexOf(node.type) < 0 && !(node.type === 'include' && node.open)) {
             return false;
         }
         var hit = false;
@@ -207,8 +208,12 @@
     /** Ids and names for a new part and everything in it. */
     var AIRE_TYPES = FIELD_TYPES.concat(['form', 'submit', 'button']);
 
+    /** Parts made in this builder session: only their names follow their labels. */
+    var madeHere = {};
+
     function prepare(n) {
         n.id = newId();
+        madeHere[n.id] = true;
         if (design && design.aire && AIRE_TYPES.indexOf(n.type) >= 0 && n.type !== 'hidden' && n.aire === undefined) {
             n.aire = design.aire === 'component' && n.type === 'form' ? 'facade' : design.aire;
         }
@@ -334,7 +339,7 @@
 
     function node(n) {
         var el = document.createElement('div');
-        var container = CONTAINERS.indexOf(n.type) >= 0;
+        var container = CONTAINERS.indexOf(n.type) >= 0 || n.type === 'include' && !!n.open;
         el.className = 'node' + (container ? ' container ' + n.type + '-node' : '')
             + (n.type === 'submit' || n.type === 'button' ? ' inline-node' : '') + (n.id === selId ? ' sel' : '');
         el.dataset.id = n.id;
@@ -442,13 +447,22 @@
                 el.style.flexGrow = span[1];
                 el.style.flexBasis = '0';
             }
+        } else if (n.type === 'include' && n.open) {
+            el.classList.add('include-node', 'include-open');
+            var ot = document.createElement('div');
+            ot.className = 'ctitle';
+            var file = (n.include_design && n.include_design.source_view) || n.view;
+            ot.innerHTML = '<span class="muted">@include</span> ' + esc(n.view) + ' <span class="muted">\u00b7 editing ' + esc(file)
+                + ' here (Build page and Live write it too)</span>';
+            el.appendChild(ot);
+            el.appendChild(list(kids(n), 'include'));
         } else if (n.type === 'include') {
             el.classList.add('include-node');
             var info = (lastPreview && lastPreview.includes && lastPreview.includes[n.view]) || null;
             var it = document.createElement('div');
             it.className = 'ctitle';
             it.innerHTML = '<span class="muted">@include</span> ' + esc(n.view) + (info && info.missing ? ' <span class="req">(file not found)</span>'
-                : ' <span class="muted">\u00b7 double-click to edit this file</span>');
+                : ' <span class="muted">\u00b7 double-click to edit it here</span>');
             el.appendChild(it);
             var body = document.createElement('div');
             body.className = 'pv incbody';
@@ -460,7 +474,9 @@
             el.appendChild(body);
             el.addEventListener('dblclick', function (e) {
                 e.stopPropagation();
-                openInclude(n.view);
+                if (!(info && info.missing)) {
+                    editHere(n);
+                }
             });
         } else if (n.type === 'repeater') {
             var rt = document.createElement('div');
@@ -599,6 +615,86 @@
             el.innerHTML = preview(n);
         }
         return el;
+    }
+
+    var openedAt = {};
+
+    function includeFile(view) {
+        return view.replace('::', '/').replace(/\./g, '/') + '.blade.php';
+    }
+
+    /** Opens an included file inside this page: its parts become editable here, and building writes its file too. */
+    function editHere(n, quiet) {
+        return api('import', {view: includeFile(n.view)}).then(function (r) {
+            var d = r.design;
+            var taken = {};
+            walk(design, function (x) { taken[x.id] = true; });
+            var renamed = {};
+            var renew = function (x) {
+                if (!x.id || taken[x.id]) {
+                    var old = x.id;
+                    x.id = newId();
+                    if (old) {
+                        renamed[old] = x.id;
+                    }
+                }
+                taken[x.id] = true;
+                (x.children || []).forEach(renew);
+            };
+            (d.items || []).forEach(renew);
+            var fixRefs = function (x) {
+                if (x.type === 'tabnav' && renamed[x['for']]) {
+                    x['for'] = renamed[x['for']];
+                }
+                (x.children || []).forEach(fixRefs);
+            };
+            (d.items || []).forEach(fixRefs);
+            n.children = d.items || [];
+            n.open = true;
+            var meta = JSON.parse(JSON.stringify(d));
+            delete meta.items;
+            n.include_design = meta;
+            openedAt[n.id] = JSON.stringify(n.children);
+            if (!quiet) {
+                selId = n.id;
+                changed();
+                status('Editing ' + includeFile(n.view) + ' here. Build page (or Live) writes it with the page.', 'ok');
+            }
+        });
+    }
+
+    function closeHere(n) {
+        if (openedAt[n.id] !== undefined && openedAt[n.id] !== JSON.stringify(n.children)
+            && !window.confirm('The changes to ' + includeFile(n.view) + ' are written only by Build page or Live. Close it '
+                + 'and leave them out?')) {
+            return;
+        }
+        delete n.children;
+        delete n.open;
+        delete n.include_design;
+        delete openedAt[n.id];
+        changed();
+    }
+
+    function editAllHere() {
+        var closed = [];
+        walk(design, function (x) {
+            var info = lastPreview && lastPreview.includes && lastPreview.includes[x.view];
+            if (x.type === 'include' && !x.open && !(info && info.missing)) {
+                closed.push(x);
+            }
+        });
+        if (!closed.length) {
+            status('No included file to open here.');
+            return;
+        }
+        status('Opening ' + closed.length + ' included files here ...');
+        closed.reduce(function (p, x) {
+            return p.then(function () { return editHere(x, true).catch(function () {}); });
+        }, Promise.resolve()).then(function () {
+            changed();
+            status('Editing ' + closed.length + ' included files in this page. Build page (or Live) writes each to its own file.', 'ok');
+        });
     }
 
     function openInclude(view) {
@@ -765,6 +861,10 @@
 
     /** A field whose name came from its label gets the new label's name. */
     function renameAuto(n, key, text) {
+        // the name of a field read from a file is what its controller expects: it never changes by itself
+        if (!madeHere[n.id]) {
+            return;
+        }
         if (key === 'label' && FIELD_TYPES.indexOf(n.type) >= 0 && (!n.name || n.name === slug(n.label)
             || n.name.replace(/_\d+$/, '') === slug(n.label))) {
             n.name = uniqueName(slug(text), n);
@@ -1159,7 +1259,18 @@
                         n.view = m[1];
                     }
                 }});
-            box.appendChild(actionButton('Edit the included file in the builder', function () { openInclude(n.view); }));
+            if (n.open) {
+                box.appendChild(actionButton('Close it here', function () { closeHere(n); }));
+            } else {
+                box.appendChild(actionButton('Edit it here', function () { editHere(n); }));
+            }
+            box.appendChild(actionButton('Open it alone', function () { openInclude(n.view); }));
+            var ip = document.createElement('p');
+            ip.className = 'muted';
+            ip.style.fontSize = '12px';
+            ip.textContent = 'Edit it here keeps this page open: the included file\'s parts become editable in place, and Build '
+                + 'page writes both files. Their JavaScript is found in this page\'s scripts too.';
+            box.appendChild(ip);
         } else if (t === 'box') {
             prop(box, 'tag', 'Element', 'text', n, {note: 'The page\'s own element (div, section ...), kept with its attributes.'});
             advanced(box, n);
@@ -1434,6 +1545,18 @@
         } else if (design.save === 'new') {
             prop(box, 'model', 'New model', 'text', design, {note: 'For example Customer.'});
             prop(box, 'table', 'New table', 'text', design, {note: 'Empty: from the model (customers).'});
+        }
+        var hasInc = false;
+        walk(design, function (x) {
+            if (x.type === 'include') {
+                hasInc = true;
+                return false;
+            }
+        });
+        if (hasInc) {
+            var ib = actionButton('Edit all included files here', editAllHere);
+            ib.style.marginTop = '10px';
+            box.appendChild(ib);
         }
         var info = document.createElement('div');
         info.className = 'muted';

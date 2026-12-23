@@ -84,13 +84,19 @@ class BuilderTabsTest {
             + "    </div>\n"
             + "  </div>\n"
             + "</div>\n"
-            + "@endsection\n";
+            + "@endsection\n\n@push('scripts')\n<script>\n"
+            + "function filterOrders() { $('#OrdersGrid').DataTable().ajax.reload(); }\n"
+            + "$('#btn-filter').on('click', filterOrders);\n"
+            + "$('#filter-form').on('submit', function (e) { e.preventDefault(); });\n"
+            + "$(document).on(\"click\", \"#btn-export\", function () { exportOrders(); });\n"
+            + "</script>\n@endpush\n";
 
     static final String OPEN_TAB = "<div class=\"filters\">\n"
             + "    {{\n        Aire::open()\n            ->route('orders.filter')\n            ->id('filter-form')\n    }}\n"
             + "        {{ Aire::select($stores, 'store', 'Store')->id('store') }}\n"
             + "        {{ Aire::select($statuses, 'status', 'Status') }}\n"
             + "        <button type=\"button\" class=\"btn btn-info\" id=\"btn-filter\">Filter</button>\n"
+            + "        <button type=\"button\" class=\"btn btn-light\" id=\"btn-export\">Export</button>\n"
             + "    {{ Aire::close() }}\n"
             + "    <table id=\"OrdersGrid\" class=\"table\"><thead><tr><th>Number</th></tr></thead></table>\n"
             + "</div>\n";
@@ -236,5 +242,98 @@ class BuilderTabsTest {
         assertEquals(true, done.get("missing"));
         String js = Json.write(pv.get("js"));
         assertNotNull(js);
+    }
+
+    private BuilderServer server() {
+        return new BuilderServer(dir, new BuilderServer.Host() {
+            @Override
+            public net.microrepair.jrnetbeanspilot.laravel.expert.LaravelExpert.Ai ai() {
+                return null;
+            }
+
+            @Override
+            public void review(Path root, String message, List<String> notes, List<Change> changes) {
+            }
+
+            @Override
+            public void written(Path root, String message, net.microrepair.jrnetbeanspilot.laravel.ChangeJournal.Turn t) {
+            }
+
+            @Override
+            public String php() {
+                return "php";
+            }
+
+            @Override
+            public Path schemaCache() {
+                return dir.resolve("cache");
+            }
+        });
+    }
+
+    /** What the builder page does for "Edit it here": the include gets the included file's parts and design. */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> openHere(LaravelProfile p, Map<String, Object> d, String view) {
+        Map<String, Object> inc = Design.all(d).stream().filter(n -> Design.type(n).equals("include")
+                && view.equals(n.get("view"))).findFirst().orElseThrow();
+        Map<String, Object> part = new BladeImporter(p).read(view).design;
+        inc.put("open", true);
+        inc.put("children", part.remove("items"));
+        inc.put("include_design", part);
+        Design.normalize(d);
+        return inc;
+    }
+
+    @Test
+    void editsIncludedFilesInThePageAndWritesThemToo() throws Exception {
+        LaravelProfile p = project();
+        Map<String, Object> d = new BladeImporter(p).read("orders/center.blade.php").design;
+        Map<String, Object> inc = openHere(p, d, "orders.tabs.open");
+        // a change in the included file, made in the page
+        Map<String, Object> store = Design.all(inc).stream().filter(n -> "store".equals(n.get("name"))).findFirst().orElseThrow();
+        store.put("label", "Shop");
+        assertTrue(Design.fields(d).stream().noneMatch(f -> "store".equals(f.get("name"))), "the page's own fields only");
+        assertTrue(PageWriter.viewPaths(d).contains("resources/views/orders/tabs/open.blade.php"));
+        PageWriter.Result r = new PageWriter(p).build(d, "");
+        assertFalse(r.blocked, r.message);
+        String partial = text(r, "resources/views/orders/tabs/open.blade.php");
+        assertTrue(partial.contains("{{ Aire::select($stores, 'store', 'Shop')->id('store') }}"), partial);
+        assertTrue(partial.contains("<div class=\"filters\">"), "its wrapper stays: " + partial);
+        String page = text(r, "resources/views/orders/center.blade.php");
+        assertTrue(page.contains("@include('orders.tabs.open')") && !page.contains("Aire::select"), "the page keeps the include");
+        String saved = text(r, "resources/builder/orders-center.json");
+        assertFalse(saved.contains("Shop"), "the included file has its own design: " + saved);
+        assertTrue(text(r, "resources/builder/orders-tabs-open.json").contains("Shop"));
+    }
+
+    @Test
+    void theJavaScriptOfIncludedButtonsIsFoundInThePage() throws Exception {
+        LaravelProfile p = project();
+        BuilderServer s = server();
+        Map<String, Object> d = new BladeImporter(p).read("orders/center.blade.php").design;
+        Map<String, Object> inc = openHere(p, d, "orders.tabs.open");
+        Map<String, Object> pv = s.api("preview", Json.obj("design", d));
+        String filterId = Json.str(Design.all(inc).stream().filter(n -> "Filter".equals(n.get("text"))).findFirst()
+                .orElseThrow(), "id", "");
+        String formId = Json.str(Design.forms(Json.obj("items", inc.get("children"))).get(0), "id", "");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> links = (Map<String, Object>) ((Map<String, Object>) pv.get("js")).get("links");
+        String btn = Json.write(links.get(filterId));
+        assertTrue(btn.contains("filterOrders") && btn.contains("resources/views/orders/center.blade.php"), btn);
+        int line = PAGE.substring(0, PAGE.indexOf("$('#btn-filter')")).split("\n", -1).length; // its line in the file
+        assertTrue(btn.contains("\"line\":" + line) || btn.contains("\"line\": " + line), "the line in the file on disk: " + btn);
+        assertTrue(Json.write(links.get(formId)).contains("submit"), Json.write(links.get(formId)));
+        String exportId = Json.str(Design.all(inc).stream().filter(n -> "Export".equals(n.get("text"))).findFirst()
+                .orElseThrow(), "id", "");
+        assertTrue(Json.write(links.get(exportId)).contains("(inline function)") && Json.write(links.get(exportId))
+                .contains("#btn-export"), "$(document).on(\"click\", \"#id\", ...): " + Json.write(links.get(exportId)));
+        assertEquals(true, pv.get("handwritten"));
+
+        // the included file alone: the JavaScript of the page that includes it
+        Map<String, Object> alone = new BladeImporter(p).read("orders/tabs/open.blade.php").design;
+        Map<String, Object> pv2 = s.api("preview", Json.obj("design", alone));
+        String js2 = Json.write(pv2.get("js"));
+        assertTrue(js2.contains("filterOrders") && js2.contains("\"parents\":[\"resources/views/orders/center.blade.php\"]")
+                || js2.contains("\"parents\": [\"resources/views/orders/center.blade.php\"]"), js2);
     }
 }
