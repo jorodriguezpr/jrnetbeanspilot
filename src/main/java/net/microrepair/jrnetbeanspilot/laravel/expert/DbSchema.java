@@ -149,17 +149,43 @@ public final class DbSchema {
     public final String defaultConnection;
     public final List<String> connections;
     public final List<Table> tables;
+    /** 0.12.0: the database views (their columns only; no keys). */
+    public final List<Table> views;
+    /** 0.12.0: the views were read (a structure read by an older version has none listed). */
+    public final boolean viewsRead;
     /** When it was read (ms). */
     public final long readAt;
 
     private DbSchema(String driver, String connection, String defaultConnection, List<String> connections,
-            List<Table> tables, long readAt) {
+            List<Table> tables, List<Table> views, boolean viewsRead, long readAt) {
         this.driver = driver;
         this.connection = connection;
         this.defaultConnection = defaultConnection;
         this.connections = connections;
         this.tables = tables;
+        this.views = views;
+        this.viewsRead = viewsRead;
         this.readAt = readAt;
+    }
+
+    /** 0.12.0: a table or a view of this name (schema.name or name, any case), or null. */
+    public Table tableOrView(String name) {
+        Table t = table(name);
+        if (t != null) {
+            return t;
+        }
+        String n = name.toLowerCase(Locale.ROOT);
+        for (Table v : views) {
+            if (v.qualified().toLowerCase(Locale.ROOT).equals(n)) {
+                return v;
+            }
+        }
+        for (Table v : views) {
+            if (v.name.toLowerCase(Locale.ROOT).equals(n)) {
+                return v;
+            }
+        }
+        return null;
     }
 
     public Table table(String name) {
@@ -350,8 +376,22 @@ public final class DbSchema {
                 tables.add(tb);
             }
         }
+        List<Table> views = new ArrayList<>();
+        for (Object o : list(m.get("views"))) {
+            if (!(o instanceof Map)) {
+                continue;
+            }
+            Map<String, Object> t = (Map<String, Object>) o;
+            String schema = Json.str(t, "schema", "");
+            Table vw = new Table(schema.equalsIgnoreCase(defSchema) ? "" : schema, Json.str(t, "name", ""));
+            for (Object co : list(t.get("columns"))) {
+                vw.columns.add(new Column(String.valueOf(co), "", "", true, null, 0, -1, false));
+            }
+            views.add(vw);
+        }
         return new DbSchema(Json.str(m, "driver", ""), Json.str(m, "connection", ""), Json.str(m, "default", ""),
-                Collections.unmodifiableList(conns), Collections.unmodifiableList(tables), readAt);
+                Collections.unmodifiableList(conns), Collections.unmodifiableList(tables), Collections.unmodifiableList(views),
+                m.get("views") instanceof List, readAt);
     }
 
     @SuppressWarnings("unchecked")

@@ -31,6 +31,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -58,6 +59,7 @@ import net.microrepair.jrnetbeanspilot.laravel.expert.LaravelExpert;
 import net.microrepair.jrnetbeanspilot.laravel.expert.LaravelProfile;
 import net.microrepair.jrnetbeanspilot.laravel.expert.PageDuplicator;
 import net.microrepair.jrnetbeanspilot.laravel.expert.TabDuplicator;
+import net.microrepair.jrnetbeanspilot.laravel.expert.ThemeStyler;
 import net.microrepair.jrnetbeanspilot.laravel.forms.DocModel;
 import net.microrepair.jrnetbeanspilot.laravel.forms.DocumentLayout;
 import net.microrepair.jrnetbeanspilot.laravel.forms.DocxExtractor;
@@ -66,8 +68,15 @@ import net.microrepair.jrnetbeanspilot.laravel.forms.FormRefiner;
 import net.microrepair.jrnetbeanspilot.laravel.forms.FormSchema;
 import net.microrepair.jrnetbeanspilot.laravel.forms.LaravelFormKit;
 import net.microrepair.jrnetbeanspilot.laravel.forms.PdfExtractor;
+import net.microrepair.jrnetbeanspilot.laravel.apiclient.ApiClientGenerator;
+import net.microrepair.jrnetbeanspilot.laravel.apiclient.ApiSpec;
+import net.microrepair.jrnetbeanspilot.laravel.rad.ButtonTrace;
+import net.microrepair.jrnetbeanspilot.laravel.rad.GridAction;
+import net.microrepair.jrnetbeanspilot.laravel.rad.QueryChecker;
+import net.microrepair.jrnetbeanspilot.laravel.rad.RadProject;
 import org.openide.DialogDescriptor;
 import org.openide.DialogDisplayer;
+import org.openide.NotifyDescriptor;
 import org.openide.util.RequestProcessor;
 
 /**
@@ -99,11 +108,62 @@ public final class LaravelTools {
     private String lastForm = "";
     private volatile CommandRunner tests;
 
+    /** The window the tools write to. */
+    public LaravelHost host() {
+        return host;
+    }
+
     public LaravelTools(LaravelHost host) {
         this.host = host;
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /**
+     * 0.13.0: shown when a part of the plugin cannot be loaded: NetBeans installed an update while it was running and still
+     * runs part of the old version, so a tool fails before it can say anything. A restart finishes the update.
+     */
+    public static final String RESTART_NEEDED = "JR NetBeans Pilot was updated while NetBeans was running, and NetBeans still "
+            + "runs part of the old version, so this tool cannot start. Close NetBeans and open it again to finish the update.";
+
+    /** A class or method of the plugin is missing or does not match: the update is not fully loaded. */
+    public static boolean restartNeeded(Throwable t) {
+        for (Throwable c = t; c != null; c = c.getCause()) {
+            if (c instanceof LinkageError || c instanceof ClassNotFoundException) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Tells the user to restart NetBeans: a message box and a note in the window. Any thread. */
+    public static void tellRestart(LaravelHost host) {
+        ui(() -> {
+            if (host != null) {
+                try {
+                    host.running(false);
+                    host.note(RESTART_NEEDED);
+                } catch (RuntimeException | LinkageError ignored) {
+                    // the window itself may be the part that cannot load: the message box still shows
+                }
+            }
+            DialogDisplayer.getDefault().notifyLater(new NotifyDescriptor.Message(RESTART_NEEDED, NotifyDescriptor.WARNING_MESSAGE));
+        });
+    }
+
+    /** A tool's work off the event thread; a plugin part that cannot load is told as "restart NetBeans", not lost. */
+    private void work(Runnable r) {
+        RP.post(() -> {
+            try {
+                r.run();
+            } catch (RuntimeException | LinkageError ex) {
+                if (!restartNeeded(ex)) {
+                    throw ex;
+                }
+                tellRestart(host);
+            }
+        });
+    }
 
     private static void ui(Runnable r) {
         SwingUtilities.invokeLater(r);
@@ -178,6 +238,20 @@ public final class LaravelTools {
      * Copilot; nothing is shown otherwise); {@code done} gets true when a result was shown (on the EDT).
      */
     public void expert(String shown, String request, boolean edit, Set<String> onlyKinds, Consumer<Boolean> done) {
+        if (radAsked(request.replaceFirst("(?i)^\\s*/expert\\s*", ""))) {
+            if (done != null) {
+                done.accept(true);
+            }
+            return;
+        }
+        if (ThemeStyler.asked(request)) {
+            // the Style expert has a wizard: the words of the request are its starting point
+            if (done != null) {
+                done.accept(true);
+            }
+            style(request.replaceFirst("(?i)^\\s*/expert\\s*", ""));
+            return;
+        }
         Path root = onlyKinds == null ? laravelRoot() : host.root();
         if (root == null || !isLaravel(root) || !idle()) {
             if (done != null) {
@@ -193,7 +267,7 @@ public final class LaravelTools {
         host.status("Laravel expert: reading the project ...");
         boolean copilot = host.copilot();
         LaravelExpert.Ai ai = copilot ? host.expertAi() : null;
-        RP.post(() -> {
+        work(() -> {
             boolean shownResult = false;
             try {
                 long t0 = System.currentTimeMillis();
@@ -268,7 +342,7 @@ public final class LaravelTools {
         String file = host.editorRel(root);
         host.running(true);
         host.status("Duplicate a tab: reading the page ...");
-        RP.post(() -> {
+        work(() -> {
             try {
                 LaravelProfile p = LaravelProfile.of(root, info(root));
                 String page = TabDuplicator.pageFor(p, file);
@@ -311,7 +385,7 @@ public final class LaravelTools {
             return;
         }
         host.running(true);
-        RP.post(() -> {
+        work(() -> {
             try {
                 PageDuplicator d = new PageDuplicator(LaravelProfile.of(root, info(root)));
                 PageDuplicator.Plan plan = onEdt(() -> DuplicatePageDialog.show(d, file));
@@ -333,6 +407,382 @@ public final class LaravelTools {
         });
     }
 
+    /**
+     * 0.11.0: the Style expert. A wizard gives the Blade file in the editor, its module's pages, every file they include
+     * (tabs, forms, modals) one theme: a stylesheet made from the chosen colors, font and shape, linked and scoped to
+     * them only. No AI; Copilot (when on) can turn a description into settings. Changes go through the review.
+     */
+    public void style(String words) {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        String file = host.editorRel(root);
+        if (PageDuplicator.viewOf(file).isEmpty()) {
+            host.note("Style a page: open the Blade file of the page, form, modal or module (a .blade.php file in "
+                    + "resources/views) in the editor, then try again.");
+            return;
+        }
+        host.running(true);
+        host.status("Style expert: reading the page and the files it includes ...");
+        LaravelExpert.Ai ai = host.copilot() ? host.expertAi() : null;
+        work(() -> {
+            try {
+                ThemeStyler st = new ThemeStyler(LaravelProfile.of(root, info(root)));
+                ThemeStyler.Target t = st.target(file);
+                Function<String, String> ask = ai == null ? null : prompt -> {
+                    try {
+                        return ai.ask(List.of(Map.<String, Object>of("role", "user", "content", prompt)));
+                    } catch (IOException ex) {
+                        throw new java.io.UncheckedIOException(ex);
+                    }
+                };
+                ThemeStyler.Plan plan = onEdt(() -> ThemeWizard.show(t, words, ask));
+                if (plan == null) {
+                    return;
+                }
+                List<String> notes = new ArrayList<>();
+                List<Change> changes = st.changes(t, plan, notes);
+                String msg = ThemeStyler.describe(t, plan);
+                ui(() -> {
+                    host.user((plan.remove ? "Remove the theme of " : "Style ") + t.title);
+                    if (changes.isEmpty()) {
+                        host.note("Style expert: nothing to change, the files already have this theme.");
+                    } else {
+                        host.result(root, "Style expert (no AI)", msg, notes, changes, List.of());
+                    }
+                });
+            } catch (Exception ex) {
+                ui(() -> host.note("Style expert: " + ex.getMessage()));
+            } finally {
+                ui(() -> host.running(false));
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- 0.12.0: RAD tools
+
+    /** The project as the RAD tools read it: the editor's unsaved text of open files counts. */
+    private static RadProject rad(Path root) {
+        return new RadProject(LaravelProfile.of(root, info(root)), f -> {
+            try {
+                return new NbIde().openText(f);
+            } catch (RuntimeException | LinkageError ex) {
+                return null;
+            }
+        });
+    }
+
+    private static final Pattern ASK_TRACE = Pattern.compile("(?iu)^\\s*(?:/expert\\s+)?(?:trace|rastrea|sigue)\\b.*\\b(?:button|link|"
+            + "form|bot[oó]n|enlace|formulario|this|este|esto)\\b");
+    private static final Pattern ASK_GRID = Pattern.compile("(?iu)^\\s*(?:/expert\\s+)?(?:add|new|agrega|a[nñ]ade|nuevo)\\b.*"
+            + "\\b(?:action|button|acci[oó]n|bot[oó]n)\\b.*\\b(?:grid|datatables?|table|tabla)\\b");
+    private static final Pattern ASK_API = Pattern.compile("(?iu)^\\s*(?:/expert\\s+)?(?:connect|call|consume|use|integrate|conecta(?:r|rse)?"
+            + "|llama(?:r)?|consum(?:e|ir)|integra(?:r)?|usa(?:r)?)\\b.*\\b(?:an?|the|una?|la|el|external|externa|rest)?\\s*(?:external\\s+|rest\\s+)?"
+            + "(?:api|web\\s*service|servicio\\s+web)\\b");
+    private static final Pattern ASK_QUERIES = Pattern.compile("(?iu)^\\s*(?:/expert\\s+)?(?:check|verify|revisa|verifica|comprueba)"
+            + "\\b.*\\b(?:quer(?:y|ies)|consultas?|tables?\\s+and\\s+columns|tablas\\s+y\\s+columnas)\\b");
+
+    /** The RAD tool a typed request asks for: "trace", "grid", "queries", or "" for none. */
+    public static String radKind(String request) {
+        return ASK_TRACE.matcher(request).find() ? "trace" : ASK_GRID.matcher(request).find() ? "grid"
+                : ASK_QUERIES.matcher(request).find() ? "queries" : ASK_API.matcher(request).find() ? "api" : "";
+    }
+
+    /** A typed request that one of the RAD tools answers (it then runs); false when none does. */
+    public boolean radAsked(String request) {
+        switch (radKind(request)) {
+            case "trace":
+                traceButton();
+                return true;
+            case "grid":
+                addGridAction();
+                return true;
+            case "queries":
+                checkQueries();
+                return true;
+            case "api":
+                connectApi();
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /**
+     * 0.12.0: the whole path of the button, link or form under the cursor: element, JavaScript, request, route,
+     * controller method (what it reads, checks, changes, answers). No AI. The steps open in a window; the trace is
+     * also written in the transcript.
+     */
+    public void traceButton() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        String file = host.editorRel(root);
+        int caret = host.caret();
+        if (file.isEmpty() || caret < 0) {
+            host.note("Trace: open the page (a Blade view) or the PHP file that builds the button, put the cursor on the button, "
+                    + "link or form, then try again.");
+            return;
+        }
+        host.running(true);
+        host.status("Trace: reading the page, its scripts, the routes and the controller ...");
+        work(() -> {
+            try {
+                ButtonTrace t = ButtonTrace.of(rad(root), file, caret);
+                String text = t.text();
+                List<RadResultsWindow.Row> rows = new ArrayList<>();
+                for (ButtonTrace.Step s : t.steps) {
+                    rows.add(new RadResultsWindow.Row(s.kind, s.text, s.depth, s.file, s.line));
+                }
+                long gaps = t.steps.stream().filter(s -> s.kind.equals("gap")).count();
+                String summary = (t.element == null ? "No element at the cursor." : t.element.describe()) + "\n"
+                        + t.routes.size() + (t.routes.size() == 1 ? " route" : " routes") + ", " + t.actions.size()
+                        + (t.actions.size() == 1 ? " controller method" : " controller methods")
+                        + (gaps == 0 ? "" : ", " + gaps + (gaps == 1 ? " gap" : " gaps") + " (marked \u2716)");
+                ui(() -> {
+                    host.user("Trace " + (t.element == null ? "the element at the cursor" : "<" + t.element.tag + ">") + " in " + file);
+                    host.result(root, "Trace (no AI)", text, List.of(), List.of(), List.of());
+                    RadResultsWindow.show("Trace: " + file, summary, rows, root, text);
+                });
+            } catch (Exception ex) {
+                ui(() -> host.note("Trace: " + ex.getMessage()));
+            } finally {
+                ui(() -> host.running(false));
+            }
+        });
+    }
+
+    /**
+     * 0.12.0: a new action button for the DataTables grid of the page (or the grid's controller) in the editor: the
+     * button in the action column, its click handler, its route and its controller method, in the style of the code
+     * that is there. No AI; the changes go through the review.
+     */
+    public void addGridAction() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        String file = host.editorRel(root);
+        int caret = host.caret();
+        if (file.isEmpty()) {
+            host.note("Add a grid button: open the page with the DataTables grid (or its controller), then try again.");
+            return;
+        }
+        host.running(true);
+        host.status("Grid button: reading the grid, its route, its controller and its buttons ...");
+        work(() -> {
+            try {
+                RadProject p = rad(root);
+                GridAction ga = new GridAction(p);
+                List<GridAction.Grid> grids = ga.grids(file, caret);
+                if (grids.isEmpty()) {
+                    ui(() -> host.note("Add a grid button: no DataTables grid ($('#id').DataTable({...}) with an ajax URL) was found in "
+                            + file + (file.endsWith(".blade.php") ? " or the pages that include it" : " or the views that call it")
+                            + "."));
+                    return;
+                }
+                DbSchema db = DbSchema.cached(root, "", LaravelEditor.schemaCache());
+                GridActionDialog.Choice ch = onEdt(() -> GridActionDialog.show(ga, grids, g -> {
+                    List<String> cols = new ArrayList<>();
+                    DbSchema.Table t = db == null || g.table.isEmpty() ? null : db.tableOrView(g.table);
+                    if (t != null) {
+                        t.columns.forEach(c -> cols.add(c.name));
+                    }
+                    return cols;
+                }));
+                if (ch == null) {
+                    return;
+                }
+                List<String> notes = new ArrayList<>();
+                List<Change> changes = ga.generate(ch.grid, ch.plan, notes);
+                GridAction.Plan plan = ch.plan;
+                StringBuilder msg = new StringBuilder();
+                msg.append("New button \"").append(plan.label).append("\" in the grid #").append(ch.grid.tableId).append(" (no AI):\n\n");
+                msg.append("- The button in the action column of ").append(ch.grid.route.controller).append("::")
+                        .append(ch.grid.dataMethod).append("(), copied from the ").append(ch.grid.templateClass.isEmpty() ? "last button"
+                        : "." + ch.grid.templateClass + " button").append(plan.roles.isEmpty() ? "" : ", only for " + String.join(", ",
+                        plan.roles)).append("\n");
+                msg.append("- Its click handler (.").append(plan.cssClass).append(") in ")
+                        .append(ch.grid.handlerFile.isEmpty() ? ch.grid.viewFile : ch.grid.handlerFile).append("\n");
+                if (!plan.kind.equals("page")) {
+                    msg.append("- The route ").append(plan.kind.equals("download") ? "GET" : "POST").append(" /").append(plan.uri)
+                            .append(" in ").append(ch.grid.route.file).append("\n");
+                    msg.append("- The method ").append(ch.grid.route.controller).append("::").append(plan.method).append("()")
+                            .append(plan.roles.isEmpty() ? "" : " with the same role check").append("\n");
+                } else {
+                    msg.append("- It opens ").append(plan.page.label()).append(" (").append(plan.page.action()).append(")\n");
+                }
+                ui(() -> {
+                    host.user("Add the button \"" + plan.label + "\" to the grid #" + ch.grid.tableId);
+                    host.result(root, "Grid button (no AI)", msg.toString().strip(), notes, changes, List.of());
+                });
+            } catch (Exception ex) {
+                ui(() -> host.note("Grid button: " + ex.getMessage()));
+            } finally {
+                ui(() -> host.running(false));
+            }
+        });
+    }
+
+    /**
+     * 0.12.0: the tables and columns the PHP code uses, checked against the real database of each query's
+     * connection (structure only), with the values the code writes to and looks for in each column. No AI.
+     */
+    public void checkQueries() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        String file = host.editorRel(root);
+        boolean php = file.endsWith(".php") && !file.endsWith(".blade.php");
+        String[] scopes = php ? new String[] {"This file (" + file + ")", "All controllers (app/Http/Controllers)",
+            "The whole app folder (app/)"} : new String[] {"All controllers (app/Http/Controllers)", "The whole app folder (app/)"};
+        javax.swing.JComboBox<String> scope = new javax.swing.JComboBox<>(scopes);
+        javax.swing.JCheckBox again = new javax.swing.JCheckBox("Read the database structure again (tables, views and columns; no rows)");
+        JPanel p = new JPanel(new BorderLayout(0, 6));
+        p.setBorder(BorderFactory.createEmptyBorder(8, 8, 4, 8));
+        JPanel top = new JPanel(new BorderLayout(6, 0));
+        top.add(new JLabel("Check:"), BorderLayout.WEST);
+        top.add(scope, BorderLayout.CENTER);
+        p.add(top, BorderLayout.NORTH);
+        p.add(again, BorderLayout.CENTER);
+        p.add(new JLabel("<html><small>Each query is checked on its own connection (DB::connection, the model's $connection). The "
+                + "structure is read with the project's PHP and settings; the code is not run.</small></html>"), BorderLayout.SOUTH);
+        if (DialogDisplayer.getDefault().notify(new DialogDescriptor(p, "Check Queries Against the Database"))
+                != DialogDescriptor.OK_OPTION) {
+            return;
+        }
+        String chosen = String.valueOf(scope.getSelectedItem());
+        boolean reread = again.isSelected();
+        host.running(true);
+        host.user("Check the queries of " + (chosen.startsWith("This file") ? file : chosen.replaceFirst(" \\(.*$", "").toLowerCase(Locale.ROOT)));
+        work(() -> {
+            try {
+                RadProject rp = rad(root);
+                List<String> files = chosen.startsWith("This file") ? List.of(file) : chosen.startsWith("All controllers")
+                        ? rp.files("app/Http/Controllers", ".php", 3000) : rp.files("app", ".php", 5000);
+                Map<String, Boolean> fresh = new ConcurrentHashMap<>();
+                QueryChecker.Report r = QueryChecker.check(rp, files, conn -> {
+                    DbSchema db = reread ? null : DbSchema.cached(root, conn, LaravelEditor.schemaCache());
+                    if (db == null || !db.viewsRead && fresh.putIfAbsent(conn, true) == null) {
+                        ui(() -> host.status("Reading the structure of " + (conn.isEmpty() ? "the default connection" : "connection '"
+                                + conn + "'") + " with " + host.php() + " ..."));
+                        db = DbSchema.read(root, conn, host.php(), LaravelEditor.schemaCache(), new CommandRunner(), 120);
+                    }
+                    return db;
+                });
+                String text = r.text();
+                List<RadResultsWindow.Row> rows = new ArrayList<>();
+                for (String level : new String[] {"error", "warning", "info"}) {
+                    for (QueryChecker.Finding f : r.findings) {
+                        if (f.level.equals(level)) {
+                            rows.add(new RadResultsWindow.Row(level, f.text, 0, f.file, f.line));
+                        }
+                    }
+                }
+                for (Map.Entry<String, Map<String, List<String>>> col : r.values.entrySet()) {
+                    rows.add(new RadResultsWindow.Row("value", "Values of " + col.getKey() + ":", 0, "", 0));
+                    for (Map.Entry<String, List<String>> v : col.getValue().entrySet()) {
+                        for (String where : v.getValue()) {
+                            String loc = where.replaceFirst("^(?:set|looked for) ", "");
+                            int colon = loc.lastIndexOf(':');
+                            rows.add(new RadResultsWindow.Row("value", "'" + v.getKey() + "' " + (where.startsWith("set") ? "set"
+                                    : "looked for"), 1, colon < 0 ? loc : loc.substring(0, colon), colon < 0 ? 0
+                                    : Integer.parseInt(loc.substring(colon + 1))));
+                        }
+                    }
+                }
+                String summary = text.split("\n", 3).length > 1 ? text.split("\n", 3)[0] + "\n" + text.split("\n", 3)[1] : text;
+                ui(() -> {
+                    host.result(root, "Check queries (no AI)", text, List.of(), List.of(), List.of());
+                    if (!rows.isEmpty()) {
+                        RadResultsWindow.show("Queries checked against the database", summary, rows, root, text);
+                    }
+                });
+            } catch (Exception ex) {
+                ui(() -> host.note("Check queries: " + ex.getMessage()));
+            } finally {
+                ui(() -> host.running(false));
+            }
+        });
+    }
+
+    /**
+     * 0.13.0: "Connect to an API": a wizard describes an API (on the network or the internet), its endpoints with sample
+     * JSON and the models that send or receive its data; then the client, data classes, settings, pages, commands
+     * and tests are made by rules (no AI) and shown for review.
+     */
+    public void connectApi() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        host.running(true);
+        host.status("Connect to an API: reading the models and the APIs made before ...");
+        work(() -> {
+            try {
+                LaravelProfile p = LaravelProfile.of(root, info(root));
+                Map<String, ApiSpec> saved = new java.util.TreeMap<>();
+                Path dir = root.resolve(".jrpilot/api");
+                if (Files.isDirectory(dir)) {
+                    try (java.util.stream.Stream<Path> files = Files.list(dir)) {
+                        files.filter(f -> f.toString().endsWith(".json")).forEach(f -> {
+                            try {
+                                ApiSpec sp = ApiSpec.fromJson(Files.readString(f));
+                                if (sp != null) {
+                                    saved.put(sp.name, sp);
+                                }
+                            } catch (IOException | RuntimeException ex) {
+                                // not a spec: left out
+                            }
+                        });
+                    }
+                }
+                DbSchema db = DbSchema.cached(root, "", LaravelEditor.schemaCache());
+                Map<String, List<String>> models = new java.util.TreeMap<>();
+                RadProject rp = rad(root);
+                for (net.microrepair.jrnetbeanspilot.laravel.expert.LaravelIndex.Model m : rp.index.models.values()) {
+                    List<String> cols = new ArrayList<>();
+                    DbSchema.Table t = db == null ? null : db.tableOrView(m.table);
+                    if (t != null) {
+                        t.columns.forEach(c -> cols.add(c.name));
+                    } else if (p.tables.containsKey(m.table)) {
+                        cols.addAll(p.tables.get(m.table).keySet());
+                    } else {
+                        cols.addAll(m.fillable);
+                    }
+                    models.put(m.name, cols);
+                }
+                ApiSpec spec = onEdt(() -> ApiClientWizard.show(saved, models, p.auth));
+                if (spec == null) {
+                    return;
+                }
+                ApiClientGenerator g = new ApiClientGenerator(p, spec);
+                List<Change> changes = g.generate();
+                StringBuilder msg = new StringBuilder();
+                msg.append("The ").append(spec.name).append(" API (").append(spec.baseUrl).append("), no AI:\n\n");
+                msg.append(ApiClientWizard.summary(spec));
+                msg.append("\nAfter applying:\n- php artisan test --filter=").append(spec.name).append("ApiTest (the API is not called)\n");
+                if (spec.pages) {
+                    msg.append("- open /").append(spec.slug()).append(" to call the API from the pages\n");
+                }
+                msg.append("- in code: app(").append(spec.namespace()).append("\\").append(spec.clientClass()).append("::class)->")
+                        .append(spec.endpoints.get(0).name).append("(...)\n");
+                ui(() -> {
+                    host.user("Connect to the " + spec.name + " API (" + spec.endpoints.size() + (spec.endpoints.size() == 1 ? " endpoint)"
+                            : " endpoints)"));
+                    host.result(root, "Connect to an API (no AI)", msg.toString().strip(), g.notes, changes, List.of());
+                });
+            } catch (Exception ex) {
+                ui(() -> host.note("Connect to an API: " + ex.getMessage()));
+            } finally {
+                ui(() -> host.running(false));
+            }
+        });
+    }
+
     /** The database structure is read with the project's own PHP and settings (no rows); pages or an API follow. */
     public void fromTable() {
         Path root = laravelRoot();
@@ -340,7 +790,7 @@ public final class LaravelTools {
             return;
         }
         host.running(true);
-        RP.post(() -> {
+        work(() -> {
             try {
                 DbSchema db = DbSchema.cached(root, "", LaravelEditor.schemaCache());
                 while (true) {
@@ -477,7 +927,7 @@ public final class LaravelTools {
         }
         host.user("Run the tests");
         host.running(true);
-        RP.post(() -> {
+        work(() -> {
             CommandRunner runner = new CommandRunner();
             tests = runner;
             try {
@@ -545,7 +995,7 @@ public final class LaravelTools {
         host.user("Form from " + spec.document.getFileName() + " -> resources/forms/" + spec.id + ".json"
                 + (spec.refine ? " (refined by Copilot)" : ""));
         host.running(true);
-        RP.post(() -> {
+        work(() -> {
             try {
                 buildForm(root, pi, spec);
             } finally {
@@ -622,7 +1072,7 @@ public final class LaravelTools {
             return;
         }
         host.running(true);
-        RP.post(() -> {
+        work(() -> {
             ChangeJournal j = new ChangeJournal(root, () -> false);
             j.begin();
             try {
@@ -667,7 +1117,7 @@ public final class LaravelTools {
         lastForm = r.id;
         host.user("Form " + r.id + ": " + r.text);
         host.running(true);
-        RP.post(() -> {
+        work(() -> {
             String path = "resources/forms/" + r.id + ".json";
             try {
                 Path file = root.resolve(path);
@@ -715,7 +1165,7 @@ public final class LaravelTools {
         String rel = host.editorRel(root);
         Matcher m = Pattern.compile("^resources/builder/([a-z0-9\\-]+)\\.json$").matcher(rel);
         String open = m.find() ? m.group(1) : "";
-        RP.post(() -> {
+        work(() -> {
             try {
                 BuilderServer s = BUILDERS.computeIfAbsent(root, r -> new BuilderServer(r, builderHost()));
                 s.start();

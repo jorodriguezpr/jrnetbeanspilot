@@ -42,6 +42,11 @@ public interface LaravelHost {
     /** The editor's selected text ("" when none). */
     String selection();
 
+    /** 0.12.0: the cursor's offset in the editor's text (-1 when no editor has the focus). */
+    default int caret() {
+        return -1;
+    }
+
     /** True while a question or a tool runs. */
     boolean busy();
 

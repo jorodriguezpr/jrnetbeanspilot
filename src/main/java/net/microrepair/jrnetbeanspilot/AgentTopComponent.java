@@ -303,6 +303,12 @@ public final class AgentTopComponent extends TopComponent {
         }
 
         @Override
+        public int caret() {
+            JTextComponent c = EditorRegistry.lastFocusedComponent();
+            return c == null ? -1 : c.getCaretPosition();
+        }
+
+        @Override
         public boolean busy() {
             return running || Pilot.isBusy();
         }
@@ -455,6 +461,7 @@ public final class AgentTopComponent extends TopComponent {
         lx.add(item("More generators...", laravel::moreGenerators));
         lx.add(item("Duplicate a tab...", laravel::duplicateTab));
         lx.add(item("Duplicate a page / form...", laravel::duplicatePage));
+        lx.add(item("Style a page, form or module...", () -> laravel.style("")));
         lx.add(item("Form from PDF/DOCX...", laravel::formFromDocument));
         lx.addSeparator();
         lx.add(item("Fix the last Laravel error...", laravel::fixLastError));

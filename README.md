@@ -103,6 +103,9 @@ More:
 - **Laravel experts**: CRUD pages or an API for a new table (`crud for products with name, price decimal`), new fields (`add a field notes text to products`), relationships, list tools, policies, factories and seeders, controller tests (**More Generators...**), reviews of the file or the project, automatic fixes, wrong route and view names, and the Laravel version and upgrade check. Type `/expert ...` in the window, or use the menu.
 - **Generate from a Database Table...**: reads the structure of your database with the project's own PHP and settings (tables, columns, keys; no rows), then makes the pages or an API for the table you pick.
 - **Duplicate a Tab...** and **Duplicate a Page / Form...**: copy a tab of a page with tabs, or a whole Blade page, with its routes, controller methods and requests.
+- **Style a Page, Form or Module...**: gives the page in the editor one modern, consistent look, including every file it includes. See [Style expert](#style-expert-themes) below.
+- **Trace This Button, Link or Form**, **Add an Action Button to a Data Grid...** and **Check Queries Against the Database...**: the RAD tools. See [RAD tools](#rad-tools-trace-grid-buttons-query-check) below.
+- **Connect to an API (Client, Pages, Models)...**: everything needed to call an API on your network or on the internet, made from sample JSON. See [Connect to an API](#connect-to-an-api) below.
 - **Form from PDF/DOCX...**: turns a blank PDF or Word form into `resources/forms/<id>.json`, plus the Laravel pages that show it, either keeping the document's look or as a web form.
 - **Fix the Last Laravel Error...**: reads the newest error in `storage/logs` and applies the expert's fix when it knows one.
 - **Run Tests**: Pest or PHPUnit. It asks first when the tests could touch your real database.
@@ -113,9 +116,114 @@ More:
 - the fields of a new entity the request doesn't list;
 - the rest of a longer request after a template made its part (**Ask Copilot for the rest**);
 - an error or failing tests the experts can't fix (**Ask Copilot to fix them**);
-- refining a form, and **Customize a Form with Copilot...**.
+- refining a form, and **Customize a Form with Copilot...**;
+- turning your own words for a look into theme settings (**Ask Copilot** in the Style expert).
 
 In Agent mode, a request a template covers (CRUD, field, relationship, list, policy, factory, tests) is made by the template first, without asking Copilot. To turn that off, untick "Laravel templates first" in Options.
+
+## Style expert (themes)
+
+**Tools → Laravel Tools → Style a Page, Form or Module...** (also right-click in the editor → **Laravel Tools**, or type `style this module with a modern blue look` in the window). Open any Blade file of the page first. That can be the page itself, a tab, a form partial or a modal.
+
+**What it styles together**
+- **A module:** when the folder holds two or more of index, create, edit and show, all of those pages.
+- **Included files:** every file the pages include, 4 levels deep: tabs and their bodies, `_form`, modals and partials.
+- **Modals:** Bootstrap `.modal` and `<dialog>`. They get the theme's class, so they match even when the layout shows them elsewhere (for example from `@push('modals')`).
+- **Not changed:** files that other pages also include, and Blade components. Inside these pages they take the theme anyway.
+
+**The wizard** has six steps, and you can apply at any step:
+1. **What to style.** Shows the files it found, the theme's name, and a choice between everything listed and only the file in the editor.
+2. **A look to start from.** Ocean, Royal, Forest, Sunset, Candy, Corporate, Clinic, Midnight (dark), Graphite (dark) or Elegant. You can also describe it: `dark purple with round buttons`, `elegante azul marino, compacto`, `#0f766e and Poppins`. Words are read by rules, with no AI. When Copilot is on, **Ask Copilot** handles words the rules don't know; only your words are sent.
+3. **Colors:** a main color, an accent color, the grays, light or dark, the page background (plain, tint or gradient) and the table header.
+4. **Font and size:** one font for every control, label and table (14 fonts, or a system font with no download), another font for titles if you like, and the text size.
+5. **Shape:** corners, spacing, shadows, and the style of inputs, buttons, tables (striped, lined or rows as cards), tabs (underlined, pills or boxed) and modals (clean, colored header or glass).
+6. **Check:** a summary, plus the contrast of buttons, links and text.
+
+A drawing of the theme changes as you choose. **Preview in the browser** shows the theme on a full sample page with a form, tabs, a table with paging, a modal and alerts.
+
+**What it writes**
+- **One stylesheet:** `public/css/jrtheme-NAME.css`, made from your settings. Every rule sits inside the class `jrt-NAME`, so the rest of the app keeps its look. It styles inputs, selects, check boxes, file inputs, buttons, cards, tables (DataTables and Laravel pagination too), tabs, modals, alerts, badges and menus. It works with Bootstrap 5, Tailwind or plain CSS, and needs no build step.
+- **Text stays readable:** if a color is too light or too dark for text, buttons and links use a darker or lighter shade, so text keeps a contrast of at least 4.5:1.
+- **In the Blade files:** whole lines between marked comments. A wrapper goes around each page's content, inside `@section`, inside an `<x-...-layout>` after its slots, or inside `<body>`. The stylesheet link uses `@push` when the layout has a styles stack, and `@once` otherwise. The theme's class is added to each modal.
+- **Review and Undo:** every change goes through the review, and **Undo** takes it all back.
+- **Changing your mind:** run the wizard again to change the theme; your settings are kept in the stylesheet's first line. Applying replaces the old theme instead of adding a second one. **Remove the theme** gives the files back as they were.
+
+## RAD tools (trace, grid buttons, query check)
+
+Three tools for working on an application that already exists. They read the project's files by rules, need no AI, and work with Copilot on or off.
+
+**Trace This Button, Link or Form (Page to Controller)**
+
+Put the cursor on a button, link, input or form, then run the trace (right-click → **Laravel Tools**, or type `trace this button`). The cursor can be in a Blade view, or in the HTML a controller builds, such as the action column of a DataTables grid. A window lists the path. Double-click a step, or press Enter, to open its file at that line:
+
+1. **The element**, and **the JavaScript that listens to it**: inline handlers, jQuery (`$('#id').on(...)`, `$(document).on('click', '.class', ...)`), `addEventListener`, Alpine and Livewire. It looks in the page, the views that include it, the scripts they load, and any view or script that names the element's id or class.
+2. **The requests** that code sends: `$.ajax`, `$.get`/`$.post`, `fetch`, `axios`, `window.location`, a form's action, or a helper function the URL is given to. A URL made of `{{ url() }}`, `{{ route() }}`, variables and `+` is put together, and a value the page adds when it runs shows as `{}`.
+3. **The route** each URL reaches, with its name and middleware. Every route file is read: groups with `prefix()`, `name()`, `middleware()` and `controller()`, resources, and route files loaded inside a group.
+4. **The controller method:** the request values it reads, its role and permission checks, the tables it reads, writes or deletes on each connection (also in the methods of the same class it calls), the views it renders, and what it answers (JSON, a file, a view, a redirect, grid data).
+
+**Gaps** are marked ✖: no JavaScript for the element, a URL that reaches no route (with the closest routes), a verb no route takes (Laravel would answer 405), or a missing controller or method. The trace is also written in the Agent window, and **Copy as Text** copies it.
+
+**Add an Action Button to a Data Grid...**
+
+Open the page with the grid (`$('#id').DataTable({...})` with an ajax URL), the tab or partial that holds the table, or the grid's controller. Then choose the grid, the button's text and what it does:
+
+- **Run an action on the server:** set a column to a value, delete the record, or only find the record and write the rest yourself. It asks "Are you sure?" first unless you untick that.
+- **Download a file:** the record's column with the file's path, sent with `Storage::download`.
+- **Open a page of the application:** an existing GET route, with the button's value in the URL. No new route or method is made.
+
+You can also choose **only for the roles** (for example Admin), an icon, a color, and the names. The method, URL, route name and CSS class are suggested in the style of the grid's code, and every one can be changed.
+
+What it adds, copied from the code that is there:
+- **The button,** in the grid's action column (`addColumn('action', function ($row) {...})`, or `'action' => $buttons` in rows built in a loop). It is a copy of a button of that column: its classes, tooltip, icon and the value it carries (`data-id="'.$row->id.'"`). What that button does, such as opening its modal, is not copied. When the buttons are made in `if`/`else` blocks, the new one goes before the `return`, so every row gets it.
+- **Its click handler,** next to the copied button's handler and written like it: the same delegation and quotes, the same way of reading the value, the page's confirm and message library (SweetAlert, Swal, toastr or alert), the CSRF token only when the page has no ajax setup, and the grid refreshed the way that handler refreshes it.
+- **The route,** right after the grid's data route, in the same style (with or without the leading slash, `[Controller::class, 'method']` or `'Controller@method'`, a name only when the grid's route has one).
+- **The method,** right after the grid's data method. It uses the grid's own query (`DB::table($this->table)`, the connection, or the model), the key column the buttons carry, and the controller's form of JSON answers.
+- **With roles,** the check goes on the button and in the method, written the way the controller already checks roles (Spatie `hasRole`/`hasAnyRole`, or `can`).
+
+The controller, the routes file and the page's script are shown as changes to review, and **Undo** takes them all back.
+
+**Check Queries Against the Database...**
+
+Choose this file, all controllers, or the whole `app/` folder. Every query is checked on its own connection (`DB::connection('x')`, or the model's `$connection`), against the structure of that database: tables, views and columns, read with the project's own PHP and settings. No rows are read, and the code is not run.
+
+- **What it reads:** `DB::table()` chains (where, select, orderBy, pluck, join, update, insert, upsert ...), Eloquent model calls (`Order::where(...)->update([...])`, `create([...])`), and raw SQL (`DB::select`, `DB::update`, `DB::statement`), including aliases and joins. A table or column name written in a property (`$this->orders_table`) or a constant is followed.
+- **Problems:** a table or column that is not in that database, with the closest real names (`aproved_by` → `approved_by`). Names made at run time are counted, not guessed. A connection that cannot be read is reported once.
+- **Values:** for each column the code writes literal values to or looks for (a status column, for example), the values and every place each one is set or looked for. It warns about values that differ only in case, or look like a misspelling of a value the code writes.
+
+## Connect to an API
+
+**Tools → Laravel Tools → Connect to an API (Client, Pages, Models)...** (or type `connect to an external api`). A wizard in four steps writes the code that calls an API, sends it data and saves what it gives. It needs no AI.
+
+**1. The API**
+- **Name and base URL:** for example `Billing` and `https://api.example.com/v1`, or `http://10.0.0.5:8080/api` for a server on your network.
+- **Where it is:** on your network or on the internet. **Accept certificates that are not public** is for servers with a self-signed or company certificate. You can also give a proxy.
+- **Sign-in:** none, Bearer token, user and password (Basic), an API key in a header or in the query, or OAuth2 client credentials (the token is kept in the cache until shortly before it ends). Secrets go into `.env` only.
+- **Timeout and retries.** A retry happens only when the API can't be reached; an error answer is not sent again.
+- **Other headers** sent with every call, such as `Accept-Language: es`.
+- **Import a cURL command:** paste a `curl` command from the API's documentation, Postman or a browser's *Copy as cURL*. The URL, method, headers, sign-in and JSON body fill the API and a new endpoint. The Windows `^` form works too.
+
+**2. Endpoints**
+- **What each one has:** its method, path (with parameters in braces, `/invoices/{id}`), a sample query (`status=open&page=1`), sample JSON of the request (POST, PUT, PATCH) and of the answer, and where the records are in the answer (`data`, `items` ... found from the sample).
+- **Names:** made from the method and path (`listInvoices`, `getInvoice`, `createInvoice`), and you can change them.
+- **Try it:** calls the endpoint from the IDE with the API's sign-in, and the real answer becomes the sample. The call goes straight from your computer to the API.
+
+**3. Models (optional)**
+- **Link a model** to an endpoint, to **send a record** of the model or to **save what the endpoint gives** into it (or both).
+- **Matching:** API fields and model columns with the same name are matched (`customer.name` → `customer_name`, `id` → `external_id`), and every match can be changed. The model's own `id` is never filled by a guess.
+- **Key:** the API field and the column that find a saved row again (`id` = `external_id`), so saving updates rows instead of adding them twice.
+
+**4. What it writes** (you choose the pages, the commands and the tests)
+- **Settings:** a `'billing'` entry in `config/services.php` read from `BILLING_API_*` lines. `.env` gets the values you typed, and `.env.example` gets the lines without secrets.
+- **`app/Services/BillingApi/BillingClient.php`:** one method per endpoint, built on Laravel's Http client. `BillingApiException` carries the status, the API's message and its field errors.
+- **`app/Services/BillingApi/Data/`:** typed classes made from the samples, with `fromArray()` and `toArray()` using the API's own field names. Nested objects get classes of their own, and lists of objects become arrays of them. A linked model adds `fromOrder(Order $order)` (to send) or `toOrderAttributes()` (to save). Dates are formatted like the samples.
+- **`BillingSync` and the commands:** save what comes back with `updateOrCreate`, in a transaction. Run them as `php artisan billing:save-list-invoices-to-orders --query=status=open`, by hand or on a schedule.
+- **Pages at `/billing-api`:** a controller, routes (with your middleware, `auth` by default when the project has a login), form requests with rules from the request sample, and Blade pages in the project's layout and CSS:
+  - **GET endpoints:** a form for the parameters, then the answer as a table (a list) or the record's fields, with **Save to ...** buttons for linked models.
+  - **POST, PUT and PATCH endpoints:** a form with the request's fields. Objects show as fieldsets, lists as rows with **Add a row**, booleans as check boxes and dates as date fields. The API's own validation errors show at the fields.
+  - **Sending a model record:** `POST /billing-api/create-invoice/order/{id}` sends one record. Use it from a button of a list or grid (see **Add an Action Button to a Data Grid**); it answers JSON to ajax calls.
+- **Tests:** `tests/Feature/BillingApiTest.php` with `Http::fake` (PHPUnit or Pest). They check each method, what it sends, and that an error answer becomes the exception, without calling the real API.
+
+**Changing it later:** the description is kept in `.jrpilot/api/billing.json` with no secrets. Open it again with **Open:** in step 1 to add endpoints or change anything. The code is made again, only the files that change show in the review, and each file keeps its line endings.
 
 ## Visual Builder (drag and drop)
 

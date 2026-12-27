@@ -6,6 +6,58 @@
 
 # Changelog
 
+## 0.13.0 - 2026-12-27
+
+- **Connect to an API (Client, Pages, Models)...** (Tools → Laravel Tools, the editor's right-click → Laravel Tools, or type `connect to an external api`): a wizard writes all the code a Laravel application needs to call an API, whether it is on your network or on the internet. It needs no AI.
+  - **1. The API:** its name, base URL, whether it is on your network or on the internet, certificates that are not public (self-signed or a company CA), a proxy, the timeout and the retries. Sign-in can be none, a Bearer token, user and password (Basic), an API key in a header or in the query, or OAuth2 client credentials. **Import a cURL command** fills all of this in from an API's documentation, Postman or a browser.
+  - **2. Endpoints:** one or many, each with its method, path (`/invoices/{id}`), sample query, and sample JSON of the request and of the answer. It finds where the records are in the answer (`data`, `items` ...). **Try it** calls the API from the IDE, and its real answer becomes the sample.
+  - **3. Models:** link one or more models to an endpoint, to **send a record** of the model or to **save what the endpoint gives** into it. API fields and model columns are matched by name (`customer.name` → `customer_name`, `id` → `external_id`), and you can change any match. A key (API field = column) updates the rows that are already there instead of adding them again.
+  - **4. What it writes:**
+    - **settings:** `config/services.php`, plus `.env` and `.env.example` (secrets only in `.env`)
+    - **a client class** with one method per endpoint. It uses Laravel's Http client with the base URL, the sign-in, the timeout, retries only when the API can't be reached, certificate and proxy settings, logging, and its own exception that carries the status and the API's message.
+    - **typed data classes** made from the samples, with nested objects and lists of objects, plus `fromModel()` and `toModelAttributes()` for the linked models
+    - **saving into models:** a class that saves results with `updateOrCreate` in a transaction, and an artisan command for each link (by hand or on a schedule)
+    - **pages:** a controller, form requests with rules from the samples, routes, and Blade forms in the project's layout and CSS. GET pages have a form for their parameters, and show the answer as a table or as the record's fields with **Save to ...** buttons. Pages that send data have fields from the request sample (objects as fieldsets, lists as rows with **Add a row**), with the API's errors at the fields. A route sends one record of a model, for a button of a list or grid.
+    - **feature tests** with `Http::fake` (PHPUnit or Pest), so the real API is never called
+  - The API's description is kept in `.jrpilot/api/NAME.json` without secrets. Open it again in the wizard to add or change endpoints: the code is made again and only what changed shows in the review. Each file keeps its line endings.
+- **Restart message after an update:** when NetBeans installs an update while it is running, it can keep part of the old version loaded, and a tool used to stop with no message. Now a message box and a note in the window say to close NetBeans and open it again to finish the update.
+
+## 0.12.0 - 2026-12-27
+
+Three new RAD tools in **Tools → Laravel Tools** (also right-click in the editor → **Laravel Tools**, and Tools → Copilot App). They need no AI and work with Copilot on or off.
+
+- **Trace This Button, Link or Form (Page to Controller)**: put the cursor on a button, link, input or form, in a Blade view or in the HTML a controller builds (a DataTables action column, for example). The trace shows the whole path, and each step opens its file at the right line:
+  - the element, and the JavaScript that listens to it. It looks in the page, the views that include it, the scripts they load, and any view or script that names its id or class. It finds inline handlers, jQuery, delegated listeners, Alpine and Livewire.
+  - each request that code sends: `$.ajax`, `$.get`/`$.post`, `fetch`, `axios`, a change of location, a form's action, or a helper function the URL is given to. URLs built from `{{ url() }}`, `{{ route() }}`, variables and `+` are put together.
+  - the route each URL reaches, with its name and middleware, read from every route file. That includes groups, prefixes, resources and route files loaded inside a group.
+  - the controller method: what it reads from the request, its role and permission checks, the tables it reads, writes or deletes on each connection (also in the methods it calls), the views it renders and what it answers.
+  - **gaps** are marked: no JavaScript for the element, a URL that reaches no route (with the closest routes), a verb that no route takes (Laravel answers 405), or a controller or method that does not exist.
+- **Add an Action Button to a Data Grid...**: open a page with a DataTables grid, or its controller. In one step it adds a new button with everything it needs, in the style of the code that is there:
+  - the button in the grid's action column, copied from a button that is there (its classes, tooltip, icon and the value it carries, such as `data-id`). It does not copy what that button does, such as opening its modal. Buttons built in a loop, or in `if`/`else` blocks, work too.
+  - its click handler, next to the handler of the button it copies, written the same way (delegation, quotes, indentation, how it reads the value, SweetAlert/Swal/toastr/alert, CSRF, how the grid is refreshed).
+  - the route, next to the grid's data route and in the same style (URL, action syntax, naming).
+  - the controller method, after the grid's data method. It can **set a column to a value**, **delete the record**, or find the record and leave what it does to you. Its JSON answers use the controller's own form.
+  - two other kinds: **download a file** named by a column (`Storage::download`), or **open an existing page** (no route or method needed).
+  - **Only for the roles:** the role check is added to both the button and the method, in the way the controller already checks roles.
+  - every name is suggested and can be changed. All changes go through the review, and Undo takes them back.
+- **Check Queries Against the Database...**: the tables and columns the PHP code uses (this file, all controllers, or the whole `app/` folder), checked against the real structure of the database of the connection each query runs on. That includes `DB::connection()` and a model's `$connection`.
+  - It reads the query builder, Eloquent model calls and raw SQL (`DB::select`, `DB::update`, `DB::statement`, joins and aliases).
+  - It reports tables and columns that do not exist, with the closest real names. Names built at run time are counted, not guessed.
+  - It lists the **values the code writes and looks for** in each column (a status column's values and where each is set), and warns about values that differ only in case or look like a misspelling of a value the code writes.
+- The database structure reader now also reads **views** and their columns.
+- Typed requests open the tools: `trace this button`, `add an action button to the grid`, `check the queries against the database` (and the same in Spanish).
+
+## 0.11.0 - 2026-12-24
+
+- **Style expert** (Tools → Laravel Tools → **Style a Page, Form or Module...**): a new Laravel expert that gives a page, form, modal or whole module one modern, consistent look.
+  - Open any Blade file of it. It finds the module's pages (index, create, edit, show) and every file they include, 4 levels deep: tabs, `_form`, modals and partials. Files other pages also include are not changed.
+  - **A six-step wizard:** what to style; a look to start from (10 looks, 2 of them dark) or your own words, read by rules (Copilot only on request, when it is on); colors; font and size; shape (corners, spacing, shadows, inputs, buttons, tables, tabs, modals); a final check. A drawing shows the theme as you choose, and **Preview in the browser** shows it on a full sample page.
+  - **One stylesheet,** `public/css/jrtheme-NAME.css`, scoped to the class `jrt-NAME`, so the rest of the app keeps its look. The same font, colors, corners and spacing reach every input, button, table (DataTables and Laravel pagination too), tab, modal, alert and badge. It works with Bootstrap 5, Tailwind or plain CSS.
+  - **Readable text:** button, link and text colors keep a contrast of at least 4.5:1 whatever colors you pick.
+  - **Blade files** get whole lines between marked comments: a wrapper around each page's content, the stylesheet link (`@push` to the layout's styles stack, or `@once`), and the theme's class on each modal. Modals shown outside the page get their own wrapper.
+  - Every change goes through the review, and Undo takes it back. Running the wizard again reopens your settings and replaces the theme. **Remove the theme** gives the files back as they were.
+  - Typing a request such as `style this module with a modern blue look` opens the wizard with those words.
+
 ## 0.10.0 - 2026-12-23
 
 - **Make a function for an event** in the Visual Builder: a button, form or field with no script shows a box in the Part tab under JavaScript. Pick the event (click, submit, input, change, keyup, focus ...), then pick where the code goes: the page's script, or a local .js file the page loads.

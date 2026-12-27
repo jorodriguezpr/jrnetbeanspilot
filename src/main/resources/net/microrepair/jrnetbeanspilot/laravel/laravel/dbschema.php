@@ -6,7 +6,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Reads the STRUCTURE of a Laravel project's database (tables, columns, keys) with the project's own
-// connection settings, and prints it as JSON after the line "@@JRSCHEMA@@". It reads no rows and prints no
+// connection settings, and prints it as JSON after the line "@@JRSCHEMA@@" (0.12.0: the views' columns too). It reads no rows and prints no
 // settings or passwords. Usage: php dbschema.php <laravel-root> [connection]
 
 error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED & ~E_NOTICE & ~E_WARNING);
@@ -39,6 +39,16 @@ try {
     };
     $rows = fn (string $sql) => array_map(fn ($r) => array_change_key_case((array) $r, CASE_LOWER), $db->select($sql));
     $defaultSchema = '';
+    $views = [];
+    $v = function (string $schema, string $view, string $column) use (&$views) {
+        $k = $schema . '.' . $view;
+        if (!isset($views[$k])) {
+            $views[$k] = ['schema' => $schema, 'name' => $view, 'columns' => []];
+        }
+        if ($column !== '') {
+            $views[$k]['columns'][] = $column;
+        }
+    };
 
     if ($driver === 'sqlite') {
         foreach ($rows("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' order by name") as $r) {
@@ -66,6 +76,13 @@ try {
                 }
             }
         }
+        foreach ($rows("select name from sqlite_master where type = 'view' order by name") as $r) {
+            $v('', $r['name'], '');
+            $q = str_replace("'", "''", $r['name']);
+            foreach ($rows("pragma table_info('$q')") as $c) {
+                $v('', $r['name'], (string) $c['name']);
+            }
+        }
     } elseif ($driver === 'mysql' || $driver === 'mariadb') {
         foreach ($rows("select table_name as t from information_schema.tables where table_schema = database() and table_type = 'BASE TABLE' order by table_name") as $r) {
             $t('', $r['t']);
@@ -75,7 +92,8 @@ try {
             . "from information_schema.columns where table_schema = database() order by table_name, ordinal_position") as $c) {
             $k = '.' . $c['t'];
             if (!isset($tables[$k])) {
-                continue; // a view
+                $v('', $c['t'], (string) $c['c']); // a view
+                continue;
             }
             $tables[$k]['columns'][] = ['name' => $c['c'], 'type' => $c['ct'], 'dataType' => strtolower($c['dt']),
                 'nullable' => $c['n'] === 'YES', 'default' => $c['d'], 'length' => $c['l'] === null ? null : (int) $c['l'],
@@ -120,6 +138,7 @@ try {
             . "from information_schema.columns where $where order by table_schema, table_name, ordinal_position") as $c) {
             $k = $c['sc'] . '.' . $c['t'];
             if (!isset($tables[$k])) {
+                $v((string) $c['sc'], (string) $c['t'], (string) $c['c']); // a view
                 continue;
             }
             $dt = strtolower($c['dt']);
@@ -182,7 +201,7 @@ try {
         exit(0);
     }
     jr_out(['driver' => $driver, 'connection' => $name, 'connections' => $names, 'default' => $default,
-        'defaultSchema' => $defaultSchema, 'tables' => array_values($tables)]);
+        'defaultSchema' => $defaultSchema, 'tables' => array_values($tables), 'views' => array_values($views)]);
 } catch (Throwable $e) {
     $msg = preg_replace('/(password|pwd)\s*=\s*[^;\s]+/i', '$1=***', $e->getMessage());
     jr_out(['error' => get_class($e) . ': ' . mb_substr($msg, 0, 600)]);

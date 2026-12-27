@@ -21,6 +21,7 @@ package net.microrepair.jrnetbeanspilot.actions;
 
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.util.function.Consumer;
 import net.microrepair.jrnetbeanspilot.AgentTopComponent;
 import net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools;
 import org.openide.awt.ActionID;
@@ -29,7 +30,8 @@ import org.openide.awt.ActionReferences;
 import org.openide.awt.ActionRegistration;
 
 /**
- * 0.5.0: Tools &gt; Laravel Tools (and the editor's right-click &gt; Laravel Tools); 0.9.0: also in Tools &gt; Copilot App. The tools need no AI and work
+ * 0.5.0: Tools &gt; Laravel Tools (and the editor's right-click &gt; Laravel Tools); 0.9.0: also in Tools &gt; Copilot App;
+ * 0.12.0: the RAD tools (trace a button, add a grid button, check the queries); 0.13.0: Connect to an API. The tools need no AI and work
  * with Copilot on or off; their results and changes appear in the Copilot Agent window ("Laravel Tools" while
  * Copilot is off).
  */
@@ -42,8 +44,22 @@ public final class LaravelMenu {
         return AgentTopComponent.laravelTools();
     }
 
+    /** Runs a menu tool; a plugin part that cannot load (an update not yet finished) says "restart NetBeans". */
+    private static void run(Consumer<LaravelTools> tool) {
+        LaravelTools t = null;
+        try {
+            t = tools();
+            tool.accept(t);
+        } catch (RuntimeException | LinkageError ex) {
+            if (!LaravelTools.restartNeeded(ex)) {
+                throw ex;
+            }
+            LaravelTools.tellRestart(t == null ? null : t.host());
+        }
+    }
+
     private static void expert(String shown, String request) {
-        tools().expert(shown, request, true, null, null);
+        run(t -> t.expert(shown, request, true, null, null));
     }
 
     @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.Open")
@@ -55,7 +71,7 @@ public final class LaravelMenu {
     public static final class Open implements ActionListener {
         @Override
         public void actionPerformed(ActionEvent e) {
-            tools();
+            run(t -> { });
         }
     }
 
@@ -135,7 +151,7 @@ public final class LaravelMenu {
     public static final class VisualBuilder implements ActionListener {
         @Override
         public void actionPerformed(ActionEvent e) {
-            tools().visualBuilder();
+            run(t -> t.visualBuilder());
         }
     }
 
@@ -148,7 +164,7 @@ public final class LaravelMenu {
     public static final class FromTable implements ActionListener {
         @Override
         public void actionPerformed(ActionEvent e) {
-            tools().fromTable();
+            run(t -> t.fromTable());
         }
     }
 
@@ -161,7 +177,7 @@ public final class LaravelMenu {
     public static final class MoreGenerators implements ActionListener {
         @Override
         public void actionPerformed(ActionEvent e) {
-            tools().moreGenerators();
+            run(t -> t.moreGenerators());
         }
     }
 
@@ -175,7 +191,7 @@ public final class LaravelMenu {
     public static final class DuplicateTab implements ActionListener {
         @Override
         public void actionPerformed(ActionEvent e) {
-            tools().duplicateTab();
+            run(t -> t.duplicateTab());
         }
     }
 
@@ -189,7 +205,21 @@ public final class LaravelMenu {
     public static final class DuplicatePage implements ActionListener {
         @Override
         public void actionPerformed(ActionEvent e) {
-            tools().duplicatePage();
+            run(t -> t.duplicatePage());
+        }
+    }
+
+    @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.Style")
+    @ActionRegistration(displayName = "Style a Page, Form or Module...")
+    @ActionReferences({
+        @ActionReference(path = "Menu/Tools/Laravel Tools", position = 335),
+        @ActionReference(path = "Menu/Tools/Copilot App", position = 935),
+        @ActionReference(path = "Editors/Popup/Laravel Tools", position = 220)
+    })
+    public static final class Style implements ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            run(t -> t.style(""));
         }
     }
 
@@ -202,7 +232,7 @@ public final class LaravelMenu {
     public static final class FormFromDocument implements ActionListener {
         @Override
         public void actionPerformed(ActionEvent e) {
-            tools().formFromDocument();
+            run(t -> t.formFromDocument());
         }
     }
 
@@ -219,7 +249,63 @@ public final class LaravelMenu {
 
         @Override
         protected void run(ActionEvent e) {
-            tools().customizeForm();
+            LaravelMenu.run(t -> t.customizeForm());
+        }
+    }
+
+    @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.TraceButton")
+    @ActionRegistration(displayName = "Trace This Button, Link or Form (Page to Controller)")
+    @ActionReferences({
+        @ActionReference(path = "Menu/Tools/Laravel Tools", position = 370),
+        @ActionReference(path = "Menu/Tools/Copilot App", position = 970),
+        @ActionReference(path = "Editors/Popup/Laravel Tools", position = 300, separatorBefore = 290)
+    })
+    public static final class TraceButton implements ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            run(t -> t.traceButton());
+        }
+    }
+
+    @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.GridAction")
+    @ActionRegistration(displayName = "Add an Action Button to a Data Grid...")
+    @ActionReferences({
+        @ActionReference(path = "Menu/Tools/Laravel Tools", position = 375),
+        @ActionReference(path = "Menu/Tools/Copilot App", position = 975),
+        @ActionReference(path = "Editors/Popup/Laravel Tools", position = 310)
+    })
+    public static final class GridAction implements ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            run(t -> t.addGridAction());
+        }
+    }
+
+    @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.CheckQueries")
+    @ActionRegistration(displayName = "Check Queries Against the Database...")
+    @ActionReferences({
+        @ActionReference(path = "Menu/Tools/Laravel Tools", position = 380),
+        @ActionReference(path = "Menu/Tools/Copilot App", position = 980),
+        @ActionReference(path = "Editors/Popup/Laravel Tools", position = 320)
+    })
+    public static final class CheckQueries implements ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            run(t -> t.checkQueries());
+        }
+    }
+
+    @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.ConnectApi")
+    @ActionRegistration(displayName = "Connect to an API (Client, Pages, Models)...")
+    @ActionReferences({
+        @ActionReference(path = "Menu/Tools/Laravel Tools", position = 385, separatorAfter = 390),
+        @ActionReference(path = "Menu/Tools/Copilot App", position = 985, separatorAfter = 990),
+        @ActionReference(path = "Editors/Popup/Laravel Tools", position = 330)
+    })
+    public static final class ConnectApi implements ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            run(t -> t.connectApi());
         }
     }
 
@@ -232,7 +318,7 @@ public final class LaravelMenu {
     public static final class FixLastError implements ActionListener {
         @Override
         public void actionPerformed(ActionEvent e) {
-            tools().fixLastError();
+            run(t -> t.fixLastError());
         }
     }
 
@@ -245,7 +331,7 @@ public final class LaravelMenu {
     public static final class RunTests implements ActionListener {
         @Override
         public void actionPerformed(ActionEvent e) {
-            tools().runTests();
+            run(t -> t.runTests());
         }
     }
 
@@ -258,7 +344,7 @@ public final class LaravelMenu {
     public static final class Docs implements ActionListener {
         @Override
         public void actionPerformed(ActionEvent e) {
-            tools().docs();
+            run(t -> t.docs());
         }
     }
 }

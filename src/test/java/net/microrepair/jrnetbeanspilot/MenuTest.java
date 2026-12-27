@@ -52,7 +52,8 @@ class MenuTest {
         String menu = xml.substring(at, xml.indexOf("</folder>", at));
         for (String id : List.of("AgentExplainAction", "AgentCommentAction", "AgentTestsAction", "AgentOptimizeAction",
                 "laravel.Open", "laravel.ReviewFile", "laravel.VisualBuilder", "laravel.FromTable", "laravel.DuplicateTab",
-                "laravel.FormFromDocument", "laravel.Docs", "laravel.RunTests", "menu.Settings", "menu.About")) {
+                "laravel.FormFromDocument", "laravel.TraceButton", "laravel.GridAction",
+                "laravel.CheckQueries", "laravel.ConnectApi", "laravel.Docs", "laravel.RunTests", "menu.Settings", "menu.About")) {
             assertTrue(menu.contains(id.replace(".", "-")), "missing " + id + " in Tools > Copilot App");
         }
     }

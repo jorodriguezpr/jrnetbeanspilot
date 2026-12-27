@@ -147,4 +147,14 @@ class LaravelToolsTest {
         assertEquals(1, h.notes.size());
         assertTrue(h.notes.get(0).contains("Laravel project"));
     }
+
+    @Test
+    void aPluginPartThatCannotLoadAsksForARestart() {
+        // what NetBeans throws when an update was installed while it ran and the old version is still loaded
+        assertTrue(LaravelTools.restartNeeded(new NoClassDefFoundError("net/microrepair/jrnetbeanspilot/laravel/rad/RadProject")));
+        assertTrue(LaravelTools.restartNeeded(new NoSuchMethodError("addGridAction")));
+        assertTrue(LaravelTools.restartNeeded(new IllegalStateException(new ClassNotFoundException("RadProject"))));
+        assertFalse(LaravelTools.restartNeeded(new IllegalStateException("a normal error")));
+        assertTrue(LaravelTools.RESTART_NEEDED.contains("Close NetBeans and open it again"));
+    }
 }

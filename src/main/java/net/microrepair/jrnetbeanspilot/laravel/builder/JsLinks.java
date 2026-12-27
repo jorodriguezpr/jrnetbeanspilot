@@ -473,6 +473,25 @@ public final class JsLinks {
         }
     }
 
+    /**
+     * 0.12.0: the listeners the scanned scripts attach to one element of a page (not a builder part): by its id,
+     * classes, name, type and the id of its form.
+     */
+    public List<Link> linksOf(String id, Set<String> classes, String name, String formId, String type) {
+        Map<String, Object> k = Json.obj("id", id == null ? "" : id, "classes", classes == null ? Set.of() : classes, "name",
+                name == null ? "" : name, "form", formId == null ? "" : formId, "type", type == null ? "" : type);
+        List<Link> out = new ArrayList<>();
+        for (Bound b : bound) {
+            boolean submitOfForm = "form".equals(type) && b.event.equals("submit") && formId != null && !formId.isEmpty()
+                    && b.selector.equals("#" + formId);
+            if ((submitOfForm || matches(b.selector, k)) && out.stream().noneMatch(l -> l.file.equals(b.file)
+                    && l.line == b.line && l.event.equals(b.event))) {
+                out.add(new Link(b.event, b.handler, b.file, b.line, b.selector, b.unsaved));
+            }
+        }
+        return out;
+    }
+
     public List<Map<String, Object>> functions() {
         return functions;
     }
