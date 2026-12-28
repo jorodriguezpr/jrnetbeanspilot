@@ -1167,6 +1167,11 @@
         var info = selId ? find(selId) : null;
         if (!info) {
             box.innerHTML = '<p class="muted">Click a part on the page to change it, or drag new parts from the left.</p>';
+            if (pageHasGrid()) {
+                var pg = actionButton('Add an action button to a grid of this page...', function () { addGridButton(null, ''); });
+                pg.title = 'NetBeans opens the grid button tool for the DataTables grids of this page';
+                box.appendChild(pg);
+            }
             return;
         }
         var n = info.node;
@@ -1176,6 +1181,13 @@
         var eb = actionButton('Edit code', function () { showPartCode(n); });
         eb.title = 'Show the code of this part in a window, change it there and press Update code';
         box.appendChild(eb);
+        var gridId = gridIdOf(n);
+        if (gridId !== null) {
+            var gb = actionButton('Add an action button to this grid...', function () { addGridButton(n, gridId); });
+            gb.title = 'NetBeans opens the grid button tool for this DataTables grid: the button in its action column, '
+                + 'its click handler, its route and its controller method (shown for review)';
+            box.appendChild(gb);
+        }
         var t = n.type;
         if (FIELD_TYPES.indexOf(t) >= 0) {
             prop(box, 'type', 'Kind of field', 'select', n, {choices: FIELD_TYPES.map(function (x) { return [x, KIND[x]]; }),
@@ -2269,6 +2281,64 @@
 
     function changedDesign() {
         changed();
+    }
+
+    // ------------------------------------------------------------ grid buttons (0.14.0)
+
+    /** The DataTables grid of a part: its table id, '' for "a grid in it", null when the part has none. */
+    function gridIdOf(n) {
+        if (!n) {
+            return null;
+        }
+        if (n.type === 'html') {
+            var h = n.html || '';
+            var m = /<table\b[^>]*\bid\s*=\s*["']([A-Za-z0-9_\-]+)["']/i.exec(h);
+            if (m) {
+                return m[1];
+            }
+            return /\.DataTable\s*\(|\.dataTable\s*\(/.test(h) ? '' : null;
+        }
+        if (n.type === 'table' || n.type === 'include') {
+            return '';
+        }
+        return null;
+    }
+
+    /** The page (or an open include) has a part that can hold a grid. */
+    function pageHasGrid() {
+        var hit = false;
+        walk(design, function (x) {
+            if (gridIdOf(x) !== null) {
+                hit = true;
+                return false;
+            }
+        });
+        return hit;
+    }
+
+    /** The Blade file a part is written in: the open @include it is in, an @include part's own file, or the page's view. */
+    function partFile(n) {
+        var view = function (v) { return 'resources/views/' + String(v || '').replace(/::/g, '/').replace(/\./g, '/') + '.blade.php'; };
+        var file = design.source_view || view(design.view);
+        if (n && n.type === 'include' && !n.open) {
+            return (n.include_design && n.include_design.source_view) || view(n.view);
+        }
+        if (n) {
+            walk(design, function (x) {
+                if (x.type === 'include' && x.open && x !== n && contains(x, n.id)) {
+                    file = (x.include_design && x.include_design.source_view) || view(x.view);
+                }
+            });
+        }
+        return file;
+    }
+
+    function addGridButton(n, tableId) {
+        var file = partFile(n);
+        status('Opening the grid button tool in NetBeans for ' + file + ' ...');
+        api('gridaction', {file: file, tableId: tableId || ''}).then(function (r) {
+            status(r.message || 'Done.', 'ok');
+        }).catch(fail);
     }
 
     function actionButton(text, fn) {

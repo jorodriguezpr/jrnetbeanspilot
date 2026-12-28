@@ -260,6 +260,14 @@ public final class ApiDtoWriter {
                 continue;
             }
             JsonShape.Node n = JsonShape.at(d.shape, path);
+            if (n != null && !n.isScalar() && !path.contains(".")) {
+                // 0.14.0: an object or a list of the record kept in a JSON column (cast to an array by the model)
+                String pr = "$this->" + prop(path);
+                String v = n.isObject() ? pr + " === null ? null : " + pr + "->toArray()"
+                        : n.isListOfObjects() ? "array_map(fn ($row) => $row->toArray(), " + pr + ")" : pr;
+                b.append("            ").append(JsonShape.phpString(f.getValue())).append(" => ").append(v).append(",\n");
+                continue;
+            }
             if (n == null || !n.isScalar()) {
                 continue;
             }

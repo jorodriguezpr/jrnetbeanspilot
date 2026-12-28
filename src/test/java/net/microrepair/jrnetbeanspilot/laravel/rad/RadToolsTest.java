@@ -285,6 +285,11 @@ class RadToolsTest {
         assertEquals("grid", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("add an action button to the grid"));
         assertEquals("grid", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("agrega un botón de acción a la tabla"));
         assertEquals("queries", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("check the queries against the database"));
+        assertEquals("apiquick", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("quick connect to the billing API"));
+        assertEquals("apiquick", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("conexión rápida a una API"));
+        assertEquals("apifunctions", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("show the API functions"));
+        assertEquals("apifunctions", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("lista las funciones de la API"));
+        assertEquals("api", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("connect to an external API"));
         assertEquals("queries", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("revisa las consultas"));
         assertEquals("api", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("connect to an external api"));
         assertEquals("api", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("consumir una api de facturas"));

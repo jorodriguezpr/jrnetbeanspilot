@@ -51,6 +51,8 @@ public final class ApiTry {
         public final String body;
         public final String contentType;
         public final long ms;
+        /** 0.14.0: the answer's headers. */
+        public java.util.Map<String, java.util.List<String>> headers = java.util.Map.of();
 
         Answer(int status, String body, String contentType, long ms) {
             this.status = status;
@@ -118,7 +120,9 @@ public final class ApiTry {
         }
         long t0 = System.currentTimeMillis();
         HttpResponse<String> res = http.send(r.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        return new Answer(res.statusCode(), res.body(), res.headers().firstValue("Content-Type").orElse(""), System.currentTimeMillis() - t0);
+        Answer a = new Answer(res.statusCode(), res.body(), res.headers().firstValue("Content-Type").orElse(""), System.currentTimeMillis() - t0);
+        a.headers = res.headers().map();
+        return a;
     }
 
     /** The OAuth2 client-credentials token. */

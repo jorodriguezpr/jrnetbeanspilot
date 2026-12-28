@@ -92,7 +92,16 @@ final class ApiClientWizard {
      * {@code auth}: the project has a login (the pages get the auth middleware). Returns the spec, or null.
      */
     static ApiSpec show(Map<String, ApiSpec> saved, Map<String, List<String>> models, boolean auth) {
-        ApiSpec[] spec = {newSpec(auth)};
+        return show(saved, models, auth, null);
+    }
+
+    /** 0.14.0: the button that leaves the wizard for "Quick connect to an API" (show() returns this spec). */
+    static final ApiSpec QUICK = new ApiSpec();
+
+    /** 0.14.0: the wizard opened with a spec already filled in (from Quick connect), secrets included. */
+    static ApiSpec show(Map<String, ApiSpec> saved, Map<String, List<String>> models, boolean auth, ApiSpec start) {
+        ApiSpec[] spec = {start != null ? start : newSpec(auth)};
+        boolean[] quick = {false};
         boolean[] loading = {false};
 
         // ---------------------------------------------------------- 1. the API
@@ -858,6 +867,9 @@ final class ApiClientWizard {
             go.run();
         });
         JPanel nav = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        JButton quickBtn = new JButton("Quick connect: call it first...");
+        quickBtn.setToolTipText("One screen: type the URL and the sign-in, Connect, and make the code from the real answer");
+        nav.add(quickBtn);
         nav.add(stepOf);
         nav.add(back);
         nav.add(next);
@@ -872,12 +884,19 @@ final class ApiClientWizard {
         JButton makeIt = new JButton("Make the code");
         JButton cancel = new JButton("Cancel");
         Object[] options = {makeIt, cancel};
+        quickBtn.addActionListener(ev -> {
+            quick[0] = true;
+            java.awt.Window w = javax.swing.SwingUtilities.getWindowAncestor(root);
+            if (w != null) {
+                w.dispose();
+            }
+        });
         while (true) {
             DialogDescriptor dd = new DialogDescriptor(root, "Connect to an API", true, options, makeIt, DialogDescriptor.DEFAULT_ALIGN, null,
                     null);
             dd.setClosingOptions(options);
             if (DialogDisplayer.getDefault().notify(dd) != makeIt) {
-                return null;
+                return quick[0] ? QUICK : null;
             }
             fromFields.run();
             String wrong = problem(spec[0], models);
@@ -1086,7 +1105,7 @@ final class ApiClientWizard {
     }
 
     /** A document listener that runs the same thing for every change. */
-    private static final class Changed implements DocumentListener {
+    static final class Changed implements DocumentListener {
         private final Runnable r;
 
         Changed(Runnable r) {

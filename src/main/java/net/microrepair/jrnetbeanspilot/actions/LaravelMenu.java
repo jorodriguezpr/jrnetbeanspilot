@@ -31,7 +31,7 @@ import org.openide.awt.ActionRegistration;
 
 /**
  * 0.5.0: Tools &gt; Laravel Tools (and the editor's right-click &gt; Laravel Tools); 0.9.0: also in Tools &gt; Copilot App;
- * 0.12.0: the RAD tools (trace a button, add a grid button, check the queries); 0.13.0: Connect to an API. The tools need no AI and work
+ * 0.12.0: the RAD tools (trace a button, add a grid button, check the queries); 0.13.0: Connect to an API; 0.14.0: Quick connect, API functions. The tools need no AI and work
  * with Copilot on or off; their results and changes appear in the Copilot Agent window ("Laravel Tools" while
  * Copilot is off).
  */
@@ -295,17 +295,45 @@ public final class LaravelMenu {
         }
     }
 
+    @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.QuickConnectApi")
+    @ActionRegistration(displayName = "Quick Connect to an API (Call It, Then Make the Code)...")
+    @ActionReferences({
+        @ActionReference(path = "Menu/Tools/Laravel Tools", position = 383),
+        @ActionReference(path = "Menu/Tools/Copilot App", position = 983),
+        @ActionReference(path = "Editors/Popup/Laravel Tools", position = 328)
+    })
+    public static final class QuickConnectApi implements ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            run(t -> t.quickConnect());
+        }
+    }
+
     @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.ConnectApi")
     @ActionRegistration(displayName = "Connect to an API (Client, Pages, Models)...")
     @ActionReferences({
-        @ActionReference(path = "Menu/Tools/Laravel Tools", position = 385, separatorAfter = 390),
-        @ActionReference(path = "Menu/Tools/Copilot App", position = 985, separatorAfter = 990),
+        @ActionReference(path = "Menu/Tools/Laravel Tools", position = 385),
+        @ActionReference(path = "Menu/Tools/Copilot App", position = 985),
         @ActionReference(path = "Editors/Popup/Laravel Tools", position = 330)
     })
     public static final class ConnectApi implements ActionListener {
         @Override
         public void actionPerformed(ActionEvent e) {
             run(t -> t.connectApi());
+        }
+    }
+
+    @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.ApiFunctions")
+    @ActionRegistration(displayName = "API Functions (List, Edit, Call)...")
+    @ActionReferences({
+        @ActionReference(path = "Menu/Tools/Laravel Tools", position = 387, separatorAfter = 390),
+        @ActionReference(path = "Menu/Tools/Copilot App", position = 987, separatorAfter = 990),
+        @ActionReference(path = "Editors/Popup/Laravel Tools", position = 332)
+    })
+    public static final class ApiFunctions implements ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            run(t -> t.apiFunctions());
         }
     }
 

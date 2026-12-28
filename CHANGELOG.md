@@ -6,6 +6,26 @@
 
 # Changelog
 
+## 0.14.0 - 2026-12-27
+
+- **Quick Connect to an API (Call It, Then Make the Code)...** (Tools → Laravel Tools, the editor's right-click → Laravel Tools, a **Quick connect** button in the Connect to an API wizard, or type `quick connect to the api`). One screen, no AI:
+  - **Call the API:** the method and the whole URL, as it is in the API's documentation (`https://api.example.com/v1/invoices?status=open`). Its base URL, path and query are found by themselves, and numbers or ids in the path become parameters (`/invoices/42` → `/invoices/{id}`). Then the sign-in (none, Bearer token, user and password, an API key in a header or the query, OAuth2 client credentials), headers, query parameters, a JSON body for POST, PUT and PATCH, certificates that are not public, a proxy and the timeout. An `Authorization` or API key header typed in the headers becomes the sign-in, so its secret goes to `.env` and never into the code.
+  - **Connect:** calls the API now and shows its answer: the status, the time, the size, the answer's headers (cookies and tokens masked), the JSON, the fields it found with their types, and where the records are. You can also paste a sample answer when the API cannot be reached from the IDE.
+  - **Make the code from the answer:**
+    - the API client and its typed data classes (as Connect to an API makes them), with the settings in `config/services.php`, `.env` and `.env.example`;
+    - **a function in a new controller or in an existing one**, chosen from a list. An existing controller keeps all its code: the function is added before the class's end, missing `use` lines are added, and a short name that would clash is written in full. The function calls the API with the route's parameters, the query and (POST, PUT, PATCH) the validated request, and answers the API's JSON. An API error comes back as JSON with the API's status and message;
+    - **its route** in `routes/web.php` or `routes/api.php` (or none), with the URL and middleware you choose;
+    - optionally a **new model** made from the answer: a migration with a column of the right type for each field (whole number, decimal, true/false, date, date-time, text), JSON columns for objects and lists, the API's `id` kept as `api_id` with a unique index, and the model with its `$fillable` and casts. Or link an **existing model** (fields matched to its columns by name). Either way a second function and route save the answer as rows, and saving again updates them instead of adding them twice;
+    - feature tests with `Http::fake`.
+  - **Only the answer's shape is kept:** the sample saved in `.jrpilot/api/` and used by the tests has every field, type, date format and null of the real answer, but harmless values (`user@example.com`, `123`, `2026-01-31`). Tick **Keep the real values** to keep them.
+  - **Open in the full wizard** takes everything to the Connect to an API wizard, secrets included, to add more endpoints or pages.
+  - Each function carries `@jrpilot-api Name.endpoint` in its doc comment, and each route line ends with the same mark. Making it again replaces only that function and that route line; a function of the same name that JR Pilot did not make is never replaced.
+- **Grid buttons from the Visual Builder:** a part that holds a DataTables grid (an imported table, a Blade code part with a grid, or an @include) has **Add an action button to this grid...** in its Part tab, and the page has **Add an action button to a grid of this page...** when nothing is selected. NetBeans comes to the front with the **Add an Action Button to a Data Grid** dialog for that page and that grid; the changes show for review as usual. A part inside an open @include uses the include's file.
+- **API Functions (List, Edit, Call)...** (Tools → Laravel Tools, or type `show the api functions`): a window, beside the editor, with every function of `app/` that calls an API: the ones JR Pilot made, the methods of the API clients, code that uses those clients, and hand-written calls with the Http facade, Guzzle, cURL or `file_get_contents`. For each one: its kind, what it calls (`GET https://crm.test/api/contacts`, with URLs put together from strings and constants), the routes that reach it, and its file and line. Filter by any text.
+  - **Edit code...** (or double-click) opens the function in the **API code editor**: the IDE's PHP editor with colors, only that function. **Check (php -l)** finds syntax errors with the function's own line numbers. **Update code** puts it back into the file; nothing else in the file changes, the file's line endings are kept, an open editor tab is updated, and the change has Undo in the Laravel Tools window. It refuses to write when the function was changed in the file meanwhile, when the text is not one complete function, or when a new name is taken.
+  - **Call the API** runs a function JR Pilot made against the API now, with the sign-in from `.env`, and shows the answer.
+  - **Add an API function...** opens Quick connect.
+
 ## 0.13.0 - 2026-12-27
 
 - **Connect to an API (Client, Pages, Models)...** (Tools → Laravel Tools, the editor's right-click → Laravel Tools, or type `connect to an external api`): a wizard writes all the code a Laravel application needs to call an API, whether it is on your network or on the internet. It needs no AI.

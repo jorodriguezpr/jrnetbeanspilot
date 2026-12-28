@@ -106,6 +106,7 @@ More:
 - **Style a Page, Form or Module...**: gives the page in the editor one modern, consistent look, including every file it includes. See [Style expert](#style-expert-themes) below.
 - **Trace This Button, Link or Form**, **Add an Action Button to a Data Grid...** and **Check Queries Against the Database...**: the RAD tools. See [RAD tools](#rad-tools-trace-grid-buttons-query-check) below.
 - **Connect to an API (Client, Pages, Models)...**: everything needed to call an API on your network or on the internet, made from sample JSON. See [Connect to an API](#connect-to-an-api) below.
+- **Quick Connect to an API** and **API Functions**: call an endpoint, then make its function in a new or an existing controller (and a model from its answer); list, edit and call every API function of the app. See [Quick connect and API functions](#quick-connect-and-api-functions) below.
 - **Form from PDF/DOCX...**: turns a blank PDF or Word form into `resources/forms/<id>.json`, plus the Laravel pages that show it, either keeping the document's look or as a web form.
 - **Fix the Last Laravel Error...**: reads the newest error in `storage/logs` and applies the expert's fix when it knows one.
 - **Run Tests**: Pest or PHPUnit. It asks first when the tests could touch your real database.
@@ -165,7 +166,7 @@ Put the cursor on a button, link, input or form, then run the trace (right-click
 
 **Add an Action Button to a Data Grid...**
 
-Open the page with the grid (`$('#id').DataTable({...})` with an ajax URL), the tab or partial that holds the table, or the grid's controller. Then choose the grid, the button's text and what it does:
+Open the page with the grid (`$('#id').DataTable({...})` with an ajax URL), the tab or partial that holds the table, or the grid's controller. From the **Visual Builder** too: select the part that holds the grid (an imported table, a **Blade code** part with a DataTables grid, or an **@include**) and press **Add an action button to this grid...** in the Part tab; with nothing selected, **Add an action button to a grid of this page...**. NetBeans comes to the front with this dialog, for that page and that grid. Then choose the grid, the button's text and what it does:
 
 - **Run an action on the server:** set a column to a value, delete the record, or only find the record and write the rest yourself. It asks "Are you sure?" first unless you untick that.
 - **Download a file:** the record's column with the file's path, sent with `Storage::download`.
@@ -224,6 +225,50 @@ Choose this file, all controllers, or the whole `app/` folder. Every query is ch
 - **Tests:** `tests/Feature/BillingApiTest.php` with `Http::fake` (PHPUnit or Pest). They check each method, what it sends, and that an error answer becomes the exception, without calling the real API.
 
 **Changing it later:** the description is kept in `.jrpilot/api/billing.json` with no secrets. Open it again with **Open:** in step 1 to add endpoints or change anything. The code is made again, only the files that change show in the review, and each file keeps its line endings.
+
+## Quick connect and API functions
+
+**Tools → Laravel Tools → Quick Connect to an API (Call It, Then Make the Code)...** (or type `quick connect to the api`). One screen; it needs no AI.
+
+1. **Call the API.** Type the method and the whole URL, the sign-in, and any headers, query parameters or JSON body. **Connect** shows the real answer: status, time, headers, the JSON and the fields it found. Numbers in the path become parameters (`/customers/7/invoices` → `/customers/{customer}/invoices`). A secret typed as a header (`Authorization`, `X-API-Key`) becomes the sign-in, so it goes to `.env` and not into the code.
+2. **Choose what to make:**
+   - **API name and function name** (suggested from the host and the path, such as `Billing` and `listInvoices`).
+   - **Put it in** a new controller (`BillingApiController`, or `Api/BillingController` in a folder) or **an existing controller** from the list. Its other code is not touched.
+   - **Route:** `routes/web.php`, `routes/api.php` or none, with its URL and middleware.
+   - **Save the answer in:** nothing, **a new model** (migration and model made from the answer; objects and lists become JSON columns; the API's `id` is kept as `api_id`, unique), or **an existing model** (fields matched to columns by name).
+3. **Make the code.** The changes show for review: the client and data classes, the controller function (and the save function), the routes, the migration and model, the settings and the tests. After applying, run `php artisan migrate` when a new model was made.
+
+The function looks like this:
+
+```php
+/**
+ * GET /customers/{customer}/invoices on the Billing API: answers its JSON.
+ *
+ * @jrpilot-api Billing.listInvoices
+ */
+public function listInvoices(Request $request, BillingClient $client, $customer)
+{
+    $query = array_filter($request->only(['status']), fn ($value) => $value !== null && $value !== '');
+
+    try {
+        $result = $client->listInvoices($customer, $query);
+    } catch (BillingApiException $e) {
+        return response()->json(['message' => $e->getMessage(), 'errors' => $e->errors()],
+            $e->status && $e->status >= 400 ? $e->status : 502);
+    }
+
+    return response()->json(array_map(fn ($row) => $row->toArray(), $result));
+}
+```
+
+**Privacy:** the answer's real values are not kept. The sample in `.jrpilot/api/` and in the tests has the same fields, types, date formats and nulls, with harmless values, unless you tick **Keep the real values**.
+
+**Again later:** run Quick connect for the same endpoint to change it; only its function and its route line are replaced (found by the `@jrpilot-api` mark). **Open in the full wizard** moves everything to Connect to an API to add more endpoints or pages.
+
+**Tools → Laravel Tools → API Functions (List, Edit, Call)...** (or type `show the api functions`) lists every function of `app/` that calls an API, made by JR Pilot or written by hand (Http facade, Guzzle, cURL, `file_get_contents`, the API clients and the code that uses them), with what it calls, its routes and its file and line.
+- **Edit code...** (or double-click) opens just that function in the IDE's PHP editor. **Check (php -l)** finds syntax errors; **Update code** writes it back into the file, and only that function changes (Undo is in the Laravel Tools window). If the file changed meanwhile, it asks you to open the function again instead of overwriting.
+- **Call the API** runs a function JR Pilot made, with the sign-in from `.env`, and shows the answer.
+- **Add an API function...** opens Quick connect.
 
 ## Visual Builder (drag and drop)
 
@@ -300,6 +345,7 @@ Choose this file, all controllers, or the whole `app/` folder. Every query is ch
   - Line-items fields repeat on every row, so they are left out.
 
   **Edit code** opens the code of any part in the same window. It is the **</>** button of the part on the page, and the button at the top of the Part tab. Double-clicking a **Blade code** part opens it too.
+  **Add an action button to this grid...** appears in the Part tab for a part that holds a DataTables grid: NetBeans opens the **Add an Action Button to a Data Grid** tool for that grid (the button, its click handler, its route and its controller method, shown for review). Build the page first when it is new.
   - The code shows at its line in the view the page makes, between the lines around it.
   - **Update code** (off until something changes) reads the code back into the page, and Undo takes it back. **Cancel** leaves it as it was.
   - What the code does not show is kept: a field's extra rules, a select's model, the included files opened here. A field must still be a field, and a form, tabs or line items must stay what they are. Otherwise the window says why and stays open.

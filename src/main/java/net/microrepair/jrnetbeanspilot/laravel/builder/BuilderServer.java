@@ -89,6 +89,14 @@ public final class BuilderServer {
         default boolean replaceOpen(Path file, String text) {
             return false;
         }
+
+        /**
+         * 0.14.0: "Add an action button to a data grid" for a page of the builder: the IDE shows the grid button dialog
+         * for the DataTables grid(s) of this file ({@code tableId} first when given). False when the IDE cannot.
+         */
+        default boolean gridAction(Path root, String fileRel, String tableId) {
+            return false;
+        }
     }
 
     private static final String RES = "/net/microrepair/jrnetbeanspilot/laravel/builder/";
@@ -342,6 +350,20 @@ public final class BuilderServer {
                 }
                 host.open(f, Math.max(0, Json.num(in, "line", 0)));
                 return Json.obj("message", "Opened " + root.relativize(f).toString().replace('\\', '/') + " in NetBeans.");
+            }
+            case "gridaction": {
+                Path f = projectFile(Json.str(in, "file", ""));
+                if (f == null || !Files.isRegularFile(f)) {
+                    return Json.obj("error", "Build the page first: the grid button is added to the page's files ("
+                            + Json.str(in, "file", "") + " is not there yet).");
+                }
+                String rel = root.relativize(f).toString().replace('\\', '/');
+                String id = Json.str(in, "tableId", "").replaceAll("[^A-Za-z0-9_\\-]", "");
+                if (!host.gridAction(root, rel, id)) {
+                    return Json.obj("error", "The grid button tool is not available here.");
+                }
+                return Json.obj("message", "The grid button dialog is open in NetBeans for " + rel + (id.isEmpty() ? "" : " (#" + id + ")")
+                        + ". The changes show for review in the Laravel Tools window; show the page again here after applying.");
             }
             case "jscode": {
                 Path f = projectFile(Json.str(in, "file", ""));

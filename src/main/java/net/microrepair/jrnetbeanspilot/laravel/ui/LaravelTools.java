@@ -480,13 +480,21 @@ public final class LaravelTools {
     private static final Pattern ASK_API = Pattern.compile("(?iu)^\\s*(?:/expert\\s+)?(?:connect|call|consume|use|integrate|conecta(?:r|rse)?"
             + "|llama(?:r)?|consum(?:e|ir)|integra(?:r)?|usa(?:r)?)\\b.*\\b(?:an?|the|una?|la|el|external|externa|rest)?\\s*(?:external\\s+|rest\\s+)?"
             + "(?:api|web\\s*service|servicio\\s+web)\\b");
+    /** 0.14.0: "quick connect to an API" / "conexión rápida a una API". */
+    private static final Pattern ASK_API_QUICK = Pattern.compile("(?iu)^\\s*(?:/expert\\s+)?(?:quick\\s*connect|conexi[oó]n\\s+r[aá]pida"
+            + "|conecta(?:r)?\\s+r[aá]pido)\\b");
+    /** 0.14.0: "show the API functions" / "lista las funciones de la API". */
+    private static final Pattern ASK_API_LIST = Pattern.compile("(?iu)^\\s*(?:/expert\\s+)?(?:list|show|edit|open|lista(?:r)?|muestra(?:r)?"
+            + "|ver|edita(?:r)?|abre|abrir)\\b.*\\b(?:api\\s+(?:functions|calls)|functions\\s+that\\s+call\\s+(?:an?\\s+)?apis?"
+            + "|funciones\\s+(?:de\\s+)?(?:la\\s+|las\\s+)?apis?|llamadas\\s+(?:a\\s+)?(?:la\\s+|las\\s+)?apis?)\\b");
     private static final Pattern ASK_QUERIES = Pattern.compile("(?iu)^\\s*(?:/expert\\s+)?(?:check|verify|revisa|verifica|comprueba)"
             + "\\b.*\\b(?:quer(?:y|ies)|consultas?|tables?\\s+and\\s+columns|tablas\\s+y\\s+columnas)\\b");
 
     /** The RAD tool a typed request asks for: "trace", "grid", "queries", or "" for none. */
     public static String radKind(String request) {
         return ASK_TRACE.matcher(request).find() ? "trace" : ASK_GRID.matcher(request).find() ? "grid"
-                : ASK_QUERIES.matcher(request).find() ? "queries" : ASK_API.matcher(request).find() ? "api" : "";
+                : ASK_QUERIES.matcher(request).find() ? "queries" : ASK_API_QUICK.matcher(request).find() ? "apiquick"
+                : ASK_API_LIST.matcher(request).find() ? "apifunctions" : ASK_API.matcher(request).find() ? "api" : "";
     }
 
     /** A typed request that one of the RAD tools answers (it then runs); false when none does. */
@@ -503,6 +511,12 @@ public final class LaravelTools {
                 return true;
             case "api":
                 connectApi();
+                return true;
+            case "apiquick":
+                quickConnect();
+                return true;
+            case "apifunctions":
+                apiFunctions();
                 return true;
             default:
                 return false;
@@ -570,6 +584,17 @@ public final class LaravelTools {
             host.note("Add a grid button: open the page with the DataTables grid (or its controller), then try again.");
             return;
         }
+        addGridAction(root, file, caret, "");
+    }
+
+    /**
+     * The grid button dialog for the grids of a file (the editor's, or a page of the Visual Builder); {@code tableId}:
+     * that grid first (all of the file's grids are offered when it is not found).
+     */
+    void addGridAction(Path root, String file, int caret, String tableId) {
+        if (!idle()) {
+            return;
+        }
         host.running(true);
         host.status("Grid button: reading the grid, its route, its controller and its buttons ...");
         work(() -> {
@@ -577,6 +602,17 @@ public final class LaravelTools {
                 RadProject p = rad(root);
                 GridAction ga = new GridAction(p);
                 List<GridAction.Grid> grids = ga.grids(file, caret);
+                if (tableId != null && !tableId.isEmpty()) {
+                    List<GridAction.Grid> chosen = new ArrayList<>();
+                    for (GridAction.Grid g : grids) {
+                        if (g.tableId.equals(tableId)) {
+                            chosen.add(g);
+                        }
+                    }
+                    if (!chosen.isEmpty()) {
+                        grids = chosen;
+                    }
+                }
                 if (grids.isEmpty()) {
                     ui(() -> host.note("Add a grid button: no DataTables grid ($('#id').DataTable({...}) with an ajax URL) was found in "
                             + file + (file.endsWith(".blade.php") ? " or the pages that include it" : " or the views that call it")
@@ -584,7 +620,8 @@ public final class LaravelTools {
                     return;
                 }
                 DbSchema db = DbSchema.cached(root, "", LaravelEditor.schemaCache());
-                GridActionDialog.Choice ch = onEdt(() -> GridActionDialog.show(ga, grids, g -> {
+                List<GridAction.Grid> offered = grids;
+                GridActionDialog.Choice ch = onEdt(() -> GridActionDialog.show(ga, offered, g -> {
                     List<String> cols = new ArrayList<>();
                     DbSchema.Table t = db == null || g.table.isEmpty() ? null : db.tableOrView(g.table);
                     if (t != null) {
@@ -715,6 +752,11 @@ public final class LaravelTools {
      * and tests are made by rules (no AI) and shown for review.
      */
     public void connectApi() {
+        connectApi(null);
+    }
+
+    /** The wizard, empty or with a spec from Quick connect (secrets included). */
+    private void connectApi(ApiSpec start) {
         Path root = laravelRoot();
         if (root == null || !idle()) {
             return;
@@ -722,40 +764,16 @@ public final class LaravelTools {
         host.running(true);
         host.status("Connect to an API: reading the models and the APIs made before ...");
         work(() -> {
+            boolean quick = false;
             try {
                 LaravelProfile p = LaravelProfile.of(root, info(root));
-                Map<String, ApiSpec> saved = new java.util.TreeMap<>();
-                Path dir = root.resolve(".jrpilot/api");
-                if (Files.isDirectory(dir)) {
-                    try (java.util.stream.Stream<Path> files = Files.list(dir)) {
-                        files.filter(f -> f.toString().endsWith(".json")).forEach(f -> {
-                            try {
-                                ApiSpec sp = ApiSpec.fromJson(Files.readString(f));
-                                if (sp != null) {
-                                    saved.put(sp.name, sp);
-                                }
-                            } catch (IOException | RuntimeException ex) {
-                                // not a spec: left out
-                            }
-                        });
-                    }
+                Map<String, ApiSpec> saved = savedSpecs(root);
+                Map<String, List<String>> models = modelColumns(root, p);
+                ApiSpec spec = onEdt(() -> ApiClientWizard.show(saved, models, p.auth, start));
+                if (spec == ApiClientWizard.QUICK) {
+                    quick = true;
+                    return;
                 }
-                DbSchema db = DbSchema.cached(root, "", LaravelEditor.schemaCache());
-                Map<String, List<String>> models = new java.util.TreeMap<>();
-                RadProject rp = rad(root);
-                for (net.microrepair.jrnetbeanspilot.laravel.expert.LaravelIndex.Model m : rp.index.models.values()) {
-                    List<String> cols = new ArrayList<>();
-                    DbSchema.Table t = db == null ? null : db.tableOrView(m.table);
-                    if (t != null) {
-                        t.columns.forEach(c -> cols.add(c.name));
-                    } else if (p.tables.containsKey(m.table)) {
-                        cols.addAll(p.tables.get(m.table).keySet());
-                    } else {
-                        cols.addAll(m.fillable);
-                    }
-                    models.put(m.name, cols);
-                }
-                ApiSpec spec = onEdt(() -> ApiClientWizard.show(saved, models, p.auth));
                 if (spec == null) {
                     return;
                 }
@@ -778,9 +796,392 @@ public final class LaravelTools {
             } catch (Exception ex) {
                 ui(() -> host.note("Connect to an API: " + ex.getMessage()));
             } finally {
-                ui(() -> host.running(false));
+                boolean q = quick;
+                ui(() -> {
+                    host.running(false);
+                    if (q) {
+                        quickConnect();
+                    }
+                });
             }
         });
+    }
+
+    /** The APIs described before (.jrpilot/api/*.json), by name. */
+    private static Map<String, ApiSpec> savedSpecs(Path root) throws IOException {
+        Map<String, ApiSpec> saved = new java.util.TreeMap<>();
+        Path dir = root.resolve(".jrpilot/api");
+        if (Files.isDirectory(dir)) {
+            try (java.util.stream.Stream<Path> files = Files.list(dir)) {
+                files.filter(f -> f.toString().endsWith(".json")).forEach(f -> {
+                    try {
+                        ApiSpec sp = ApiSpec.fromJson(Files.readString(f));
+                        if (sp != null) {
+                            saved.put(sp.name, sp);
+                        }
+                    } catch (IOException | RuntimeException ex) {
+                        // not a spec: left out
+                    }
+                });
+            }
+        }
+        return saved;
+    }
+
+    /** The models of the project and their columns (database, migrations, or $fillable). */
+    private static Map<String, List<String>> modelColumns(Path root, LaravelProfile p) {
+        DbSchema db = DbSchema.cached(root, "", LaravelEditor.schemaCache());
+        Map<String, List<String>> models = new java.util.TreeMap<>();
+        RadProject rp = rad(root);
+        for (net.microrepair.jrnetbeanspilot.laravel.expert.LaravelIndex.Model m : rp.index.models.values()) {
+            List<String> cols = new ArrayList<>();
+            DbSchema.Table t = db == null ? null : db.tableOrView(m.table);
+            if (t != null) {
+                t.columns.forEach(c -> cols.add(c.name));
+            } else if (p.tables.containsKey(m.table)) {
+                cols.addAll(p.tables.get(m.table).keySet());
+            } else {
+                cols.addAll(m.fillable);
+            }
+            models.put(m.name, cols);
+        }
+        return models;
+    }
+
+    /** The controllers under app/Http/Controllers, as Api/BillingController (without .php and the base Controller). */
+    private static List<String> controllers(Path root) throws IOException {
+        List<String> out = new ArrayList<>();
+        Path dir = root.resolve("app/Http/Controllers");
+        if (!Files.isDirectory(dir)) {
+            return out;
+        }
+        try (java.util.stream.Stream<Path> files = Files.walk(dir)) {
+            files.filter(f -> f.toString().endsWith(".php")).forEach(f -> {
+                String rel = dir.relativize(f).toString().replace('\\', '/').replaceFirst("\\.php$", "");
+                if (!rel.equals("Controller") && rel.matches("(?:[A-Z]\\w*/)*[A-Z]\\w*")) {
+                    out.add(rel);
+                }
+            });
+        }
+        out.sort(String::compareToIgnoreCase);
+        return out;
+    }
+
+    /**
+     * 0.14.0: "Quick connect to an API": one screen to type the URL and the sign-in and Connect; the code is made from
+     * the real answer: the client and data classes, a function in a new or an existing controller with its route,
+     * and optionally a new model (migration + class) or an existing one that saves the answer. Reviewed before writing.
+     */
+    public void quickConnect() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        host.running(true);
+        host.status("Quick connect: reading the controllers, models and the APIs made before ...");
+        work(() -> {
+            ApiSpec[] toWizard = {null};
+            try {
+                LaravelProfile p = LaravelProfile.of(root, info(root));
+                Map<String, ApiSpec> saved = savedSpecs(root);
+                Map<String, List<String>> models = modelColumns(root, p);
+                List<String> ctls = controllers(root);
+                QuickConnectDialog.Result r = onEdt(() -> QuickConnectDialog.show(saved, models, ctls, p.apiRoutes, p.auth));
+                if (r == null) {
+                    return;
+                }
+                if (r.wizard) {
+                    toWizard[0] = r.spec;
+                    return;
+                }
+                List<Change> changes = new ArrayList<>();
+                List<String> notes = new ArrayList<>();
+                ApiSpec.Endpoint e = r.spec.endpoints.stream().filter(x -> x.name.equals(r.endpoint)).findFirst().orElseThrow();
+                if (r.model.equals("new")) {
+                    net.microrepair.jrnetbeanspilot.laravel.apiclient.ModelFromApi m =
+                            net.microrepair.jrnetbeanspilot.laravel.apiclient.ModelFromApi.plan(e.record(), r.newModel, r.newKey);
+                    e.mappings.removeIf(x -> x.model.equals(m.model));
+                    e.mappings.add(m.mapping());
+                    String stamp = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy_MM_dd_HHmmss"));
+                    changes.addAll(m.files(p::exists, stamp));
+                    notes.add("Run php artisan migrate to make the " + m.table + " table" + (m.keyColumn.isEmpty() ? "."
+                            : " (rows are found again by " + m.keyColumn + ", so saving twice updates them)."));
+                }
+                net.microrepair.jrnetbeanspilot.laravel.apiclient.ControllerApiWriter w =
+                        new net.microrepair.jrnetbeanspilot.laravel.apiclient.ControllerApiWriter(p, r.spec, r.endpoint, r.target);
+                changes.addAll(w.generate());
+                notes.addAll(w.notes);
+                StringBuilder msg = new StringBuilder();
+                msg.append(e.method).append(" ").append(r.spec.baseUrl).append(e.path).append(" as a function of ").append(r.target.controller)
+                        .append(" (no AI):\n\n");
+                for (String line : w.made) {
+                    msg.append("- ").append(line).append("\n");
+                }
+                if (w.made.isEmpty()) {
+                    msg.append("- ").append(r.target.controller).append("@").append(e.name).append(" (no route)\n");
+                }
+                msg.append("\nThe ").append(r.spec.name).append(" client: ").append(r.spec.folder()).append("/").append(r.spec.clientClass())
+                        .append(".php (sign-in in .env).\nSee and edit every API function: Laravel Tools > API Functions.");
+                ui(() -> {
+                    host.user("Quick connect: " + e.method + " " + e.path + " -> " + r.target.controller + "@" + e.name);
+                    host.result(root, "Quick connect to an API (no AI)", msg.toString().strip(), notes, changes, List.of());
+                });
+            } catch (Exception ex) {
+                ui(() -> host.note("Quick connect: " + ex.getMessage()));
+            } finally {
+                ui(() -> {
+                    host.running(false);
+                    if (toWizard[0] != null) {
+                        connectApi(toWizard[0]);
+                    }
+                });
+            }
+        });
+    }
+
+    /** 0.14.0: "API Functions": every function of app/ that calls an API, to edit, open or call. */
+    public void apiFunctions() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        host.status("API functions: reading app/ ...");
+        work(() -> {
+            try {
+                List<net.microrepair.jrnetbeanspilot.laravel.rad.ApiCalls.Function> rows = scanApiCalls(root);
+                ui(() -> {
+                    host.status("");
+                    ApiFunctionsWindow.show(root.getFileName().toString(), rows, apiActions(root));
+                });
+            } catch (Exception ex) {
+                ui(() -> host.note("API functions: " + ex.getMessage()));
+            }
+        });
+    }
+
+    private static List<net.microrepair.jrnetbeanspilot.laravel.rad.ApiCalls.Function> scanApiCalls(Path root) throws IOException {
+        List<String> clients = new ArrayList<>();
+        for (ApiSpec s : savedSpecs(root).values()) {
+            clients.add(s.namespace() + "\\" + s.clientClass());
+        }
+        return net.microrepair.jrnetbeanspilot.laravel.rad.ApiCalls.scan(root, clients);
+    }
+
+    private ApiFunctionsWindow.Actions apiActions(Path root) {
+        return new ApiFunctionsWindow.Actions() {
+            @Override
+            public void open(net.microrepair.jrnetbeanspilot.laravel.rad.ApiCalls.Function f) {
+                new NbIde().open(root.resolve(f.file), f.line);
+            }
+
+            @Override
+            public void edit(net.microrepair.jrnetbeanspilot.laravel.rad.ApiCalls.Function f) {
+                editApiFunction(root, f.file, f.method);
+            }
+
+            @Override
+            public void call(net.microrepair.jrnetbeanspilot.laravel.rad.ApiCalls.Function f) {
+                callApiFunction(root, f);
+            }
+
+            @Override
+            public void add() {
+                quickConnect();
+            }
+
+            @Override
+            public List<net.microrepair.jrnetbeanspilot.laravel.rad.ApiCalls.Function> refresh() throws Exception {
+                return scanApiCalls(root);
+            }
+        };
+    }
+
+    /** The text of a project file: the editor's when it is open (unsaved changes included), else the disk's. */
+    private static String fileText(Path file) throws IOException {
+        String open = new NbIde().openText(file);
+        return open != null ? open : Files.readString(file, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    /** 0.14.0: the API code editor for one function of a file. */
+    void editApiFunction(Path root, String rel, String method) {
+        Path file = root.resolve(rel);
+        String text;
+        try {
+            text = fileText(file);
+        } catch (IOException ex) {
+            host.note("Could not read " + rel + ": " + ex.getMessage());
+            return;
+        }
+        net.microrepair.jrnetbeanspilot.laravel.rad.MethodText.Part part = net.microrepair.jrnetbeanspilot.laravel.rad.MethodText.find(text, method);
+        if (part == null) {
+            host.note(method + "() is no longer in " + rel + ": refresh the API functions.");
+            return;
+        }
+        String[] current = {part.text.replace("\r\n", "\n"), method};
+        ApiCodeEditor.show("Edit " + rel.replaceFirst("^.*/", "").replaceFirst("\\.php$", "") + "@" + method, rel + ":" + part.line, current[0],
+                new ApiCodeEditor.Actions() {
+                    @Override
+                    public String update(String function) {
+                        try {
+                            String now = fileText(file);
+                            String after = net.microrepair.jrnetbeanspilot.laravel.rad.MethodText.replace(now, current[1], current[0], function);
+                            ChangeJournal j = new ChangeJournal(root, () -> false);
+                            j.begin();
+                            j.file(file);
+                            if (!new NbIde().replaceOpenText(file, after)) {
+                                Files.writeString(file, after, java.nio.charset.StandardCharsets.UTF_8);
+                            }
+                            ChangeJournal.Turn t = j.end();
+                            String name = net.microrepair.jrnetbeanspilot.laravel.rad.MethodText.nameOf(function);
+                            current[0] = net.microrepair.jrnetbeanspilot.laravel.rad.MethodText.find(after, name).text.replace("\r\n", "\n");
+                            current[1] = name;
+                            ui(() -> host.written(root, "API code editor", "Updated " + name + "() in " + rel + ".", List.of(), t, List.of()));
+                            return "";
+                        } catch (IllegalArgumentException | IllegalStateException ex) {
+                            return ex.getMessage();
+                        } catch (IOException ex) {
+                            return "Could not write " + rel + ": " + ex.getMessage();
+                        }
+                    }
+
+                    @Override
+                    public String check(String function) {
+                        String problem = net.microrepair.jrnetbeanspilot.laravel.rad.MethodText.check(function);
+                        if (!problem.isEmpty()) {
+                            return problem;
+                        }
+                        try {
+                            Path tmp = Files.createTempFile("jrpilot-check", ".php");
+                            try {
+                                Files.writeString(tmp, "<?php\nclass JrPilotCheck\n{\n" + function + "\n}\n", java.nio.charset.StandardCharsets.UTF_8);
+                                String php = host.php();
+                                String cmd = (php.contains(" ") ? "\"" + php + "\"" : php) + " -l \"" + tmp + "\"";
+                                CommandRunner.Result res = new CommandRunner().run(cmd, root, 30, line -> { });
+                                if (res.exit == 0) {
+                                    return "";
+                                }
+                                String out = res.output.toString().replace(tmp.toString(), "the function").strip();
+                                // line numbers of the check file: 3 lines before the function
+                                java.util.regex.Matcher m = java.util.regex.Pattern.compile("on line (\\d+)").matcher(out);
+                                StringBuffer b = new StringBuffer();
+                                while (m.find()) {
+                                    m.appendReplacement(b, "on line " + Math.max(1, Integer.parseInt(m.group(1)) - 3 + 1));
+                                }
+                                m.appendTail(b);
+                                return b.toString().isEmpty() ? "php -l failed (exit " + res.exit + ")" : b.toString();
+                            } finally {
+                                Files.deleteIfExists(tmp);
+                            }
+                        } catch (IOException ex) {
+                            return "Could not run " + host.php() + " -l: " + ex.getMessage() + " (Tools > Options sets the php command)";
+                        }
+                    }
+
+                    @Override
+                    public void openFile() {
+                        try {
+                            net.microrepair.jrnetbeanspilot.laravel.rad.MethodText.Part now =
+                                    net.microrepair.jrnetbeanspilot.laravel.rad.MethodText.find(fileText(file), current[1]);
+                            new NbIde().open(file, now == null ? 1 : now.line);
+                        } catch (IOException ex) {
+                            new NbIde().open(file, 1);
+                        }
+                    }
+                });
+    }
+
+    /** 0.14.0: calls the endpoint of a function JR Pilot made, with the sign-in of .env, and shows the answer. */
+    void callApiFunction(Path root, net.microrepair.jrnetbeanspilot.laravel.rad.ApiCalls.Function f) {
+        ApiSpec s;
+        try {
+            s = savedSpecs(root).get(f.api());
+        } catch (IOException ex) {
+            s = null;
+        }
+        if (s == null) {
+            host.note("The " + f.api() + " API is not described in .jrpilot/api/ any more.");
+            return;
+        }
+        ApiSpec spec = s;
+        ApiSpec.Endpoint e = spec.endpoints.stream().filter(x -> x.name.equals(f.endpoint())).findFirst().orElse(null);
+        if (e == null) {
+            host.note("The " + f.api() + " API has no endpoint " + f.endpoint() + " any more.");
+            return;
+        }
+        Map<String, String> env = dotEnv(root);
+        String pre = spec.envPrefix();
+        spec.auth.token = env.getOrDefault(pre + (spec.auth.type.equals("bearer") ? "_TOKEN" : "_KEY"), "");
+        spec.auth.user = env.getOrDefault(pre + "_USERNAME", "");
+        spec.auth.password = env.getOrDefault(pre + "_PASSWORD", "");
+        spec.auth.clientId = env.getOrDefault(pre + "_CLIENT_ID", "");
+        spec.auth.clientSecret = env.getOrDefault(pre + "_CLIENT_SECRET", "");
+        if (!env.getOrDefault(pre + "_URL", "").isBlank()) {
+            spec.baseUrl = env.get(pre + "_URL");
+        }
+        Map<String, String> values = new java.util.LinkedHashMap<>();
+        for (String pp : e.pathParams()) {
+            NotifyDescriptor.InputLine in = new NotifyDescriptor.InputLine("Value of {" + pp + "}:", "Call " + e.method + " " + e.path);
+            if (DialogDisplayer.getDefault().notify(in) != NotifyDescriptor.OK_OPTION) {
+                return;
+            }
+            values.put(pp, in.getInputText().strip());
+        }
+        host.status("Calling " + e.method + " " + e.path + " ...");
+        work(() -> {
+            String msg;
+            try {
+                net.microrepair.jrnetbeanspilot.laravel.apiclient.ApiTry.Answer a = net.microrepair.jrnetbeanspilot.laravel.apiclient.ApiTry.call(spec, e, values);
+                String bodyText = a.json() ? prettyOrRaw(a.body) : a.body;
+                msg = e.method + " " + net.microrepair.jrnetbeanspilot.laravel.apiclient.ApiTry.url(spec, e, values)
+                        .replaceAll("([?&](?:api_key|key|token|access_token)=)[^&]*", "$1***") + "\n\n" + a.status + "  (" + a.ms + " ms)\n\n"
+                        + (bodyText.length() > 20000 ? bodyText.substring(0, 20000) + "\n..." : bodyText);
+            } catch (IOException ex) {
+                msg = "Could not reach the API: " + ex.getMessage();
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            String text = msg;
+            ui(() -> {
+                host.status("");
+                javax.swing.JTextArea area = new javax.swing.JTextArea(text, 24, 90);
+                area.setEditable(false);
+                area.setFont(new java.awt.Font(java.awt.Font.MONOSPACED, java.awt.Font.PLAIN, area.getFont().getSize()));
+                area.setCaretPosition(0);
+                DialogDisplayer.getDefault().notifyLater(new NotifyDescriptor.Message(new javax.swing.JScrollPane(area),
+                        NotifyDescriptor.PLAIN_MESSAGE));
+            });
+        });
+    }
+
+    private static String prettyOrRaw(String json) {
+        try {
+            return net.microrepair.jrnetbeanspilot.laravel.apiclient.JsonShape.pretty(json);
+        } catch (IllegalArgumentException ex) {
+            return json;
+        }
+    }
+
+    /** KEY=value lines of the project's .env (quotes taken off). */
+    static Map<String, String> dotEnv(Path root) {
+        Map<String, String> out = new java.util.LinkedHashMap<>();
+        try {
+            for (String line : Files.readAllLines(root.resolve(".env"), java.nio.charset.StandardCharsets.UTF_8)) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s*([A-Z0-9_]+)\\s*=\\s*(.*?)\\s*$").matcher(line);
+                if (m.find()) {
+                    String v = m.group(2);
+                    if (v.length() >= 2 && (v.startsWith("\"") && v.endsWith("\"") || v.startsWith("'") && v.endsWith("'"))) {
+                        v = v.substring(1, v.length() - 1).replace("\\\"", "\"").replace("\\\\", "\\");
+                    } else {
+                        v = v.replaceFirst("\\s+#.*$", "");
+                    }
+                    out.put(m.group(1), v);
+                }
+            }
+        } catch (IOException ex) {
+            // no .env: empty
+        }
+        return out;
     }
 
     /** The database structure is read with the project's own PHP and settings (no rows); pages or an API follow. */
@@ -1241,6 +1642,18 @@ public final class LaravelTools {
             @Override
             public boolean replaceOpen(Path file, String text) {
                 return new NbIde().replaceOpenText(file, text);
+            }
+
+            @Override
+            public boolean gridAction(Path root, String fileRel, String tableId) {
+                ui(() -> {
+                    java.awt.Frame main = org.openide.windows.WindowManager.getDefault().getMainWindow();
+                    main.toFront();
+                    main.requestFocus();
+                    host.user("Visual Builder: add an action button to " + (tableId.isEmpty() ? "a grid of " + fileRel : "the grid #" + tableId));
+                    addGridAction(root, fileRel, -1, tableId);
+                });
+                return true;
             }
         };
     }
