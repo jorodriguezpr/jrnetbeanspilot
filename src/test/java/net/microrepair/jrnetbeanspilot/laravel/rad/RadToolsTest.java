@@ -285,6 +285,11 @@ class RadToolsTest {
         assertEquals("grid", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("add an action button to the grid"));
         assertEquals("grid", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("agrega un botón de acción a la tabla"));
         assertEquals("queries", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("check the queries against the database"));
+        assertEquals("datagrid", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("make a data grid for orders"));
+        assertEquals("table", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("design a new table for products"));
+        assertEquals("table", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("cambia la tabla de productos"));
+        assertEquals("datagrid", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("crea un grid de datos para pedidos"));
+        assertEquals("grid", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("add an action button to the grid"));
         assertEquals("apiquick", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("quick connect to the billing API"));
         assertEquals("apiquick", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("conexión rápida a una API"));
         assertEquals("apifunctions", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("show the API functions"));
@@ -296,6 +301,31 @@ class RadToolsTest {
         assertEquals("api", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("call the billing API"));
         assertEquals("", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("crud for products with name"));
         assertEquals("", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("add a field notes text to products"));
+        assertEquals("appmap", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("show the app map"));
+        assertEquals("appmap", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("muestra el mapa de la aplicación"));
+        assertEquals("access", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("routes & access"));
+        assertEquals("access", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("who can open each page"));
+        assertEquals("access", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("permisos por rol"));
+        assertEquals("menu", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("edit the menu"));
+        assertEquals("menu", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("crea el menú de la app"));
+        assertEquals("menu", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("menu editor"));
+        assertEquals("audit", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("add an audit trail"));
+        assertEquals("audit", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("keep records per user"));
+        assertEquals("audit", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("historial de cambios de pedidos"));
+        assertEquals("dashboard", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("make a dashboard"));
+        assertEquals("dashboard", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("crea un panel de control"));
+        assertEquals("dashboard", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("dashboard builder"));
+        assertEquals("", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("fix the dashboard view error"));
+        assertEquals("querybuilder", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("query builder"));
+        assertEquals("querybuilder", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("build a query of sales per customer"));
+        assertEquals("querybuilder", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("crea una consulta de ventas por cliente"));
+        assertEquals("lang", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("make the app multi-language"));
+        assertEquals("lang", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("translate the views to Spanish"));
+        assertEquals("lang", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("traduce la aplicación al inglés"));
+        assertEquals("lang", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("add a language switcher"));
+        assertEquals("queries", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("check the queries"));
+        assertEquals("table", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("design a new table for products"));
+        assertEquals("datagrid", net.microrepair.jrnetbeanspilot.laravel.ui.LaravelTools.radKind("make a data grid for orders"));
     }
 
     @Test

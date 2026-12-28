@@ -216,8 +216,9 @@ public final class LaravelIndex {
             String file = rel(f);
             classes.computeIfAbsent(c.group(1), k -> new ArrayList<>()).add(full);
             classFiles.put(full, file);
-            if (t.contains("extends Model") || t.contains("extends Authenticatable") || t.contains("extends Pivot")
-                    || file.startsWith("app/Models/")) {
+            boolean isClass = Pattern.compile("(?m)^\\s*(?:(?:final|abstract|readonly)\\s+)*class\\s+" + Pattern.quote(c.group(1)) + "\\b").matcher(t).find();
+            if (isClass && !t.contains("abstract class " + c.group(1)) && (t.contains("extends Model") || t.contains("extends Authenticatable")
+                    || t.contains("extends Pivot") || file.startsWith("app/Models/") && !file.startsWith("app/Models/Concerns/"))) {
                 Model m = new Model(c.group(1), file);
                 Matcher tb = TABLE.matcher(t);
                 m.table = tb.find() ? tb.group(1) : Inflector.table(m.name);

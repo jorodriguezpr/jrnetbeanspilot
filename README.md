@@ -106,6 +106,15 @@ More:
 - **Style a Page, Form or Module...**: gives the page in the editor one modern, consistent look, including every file it includes. See [Style expert](#style-expert-themes) below.
 - **Trace This Button, Link or Form**, **Add an Action Button to a Data Grid...** and **Check Queries Against the Database...**: the RAD tools. See [RAD tools](#rad-tools-trace-grid-buttons-query-check) below.
 - **Connect to an API (Client, Pages, Models)...**: everything needed to call an API on your network or on the internet, made from sample JSON. See [Connect to an API](#connect-to-an-api) below.
+- **Table Designer**: create a table, or change, rename and remove the columns, indexes and foreign keys of one that is there; one migration with its undo, the model follows. See [Table designer](#table-designer) below.
+- **App Map**: every page and route with its controller, views, models, middleware and who may open it; the models; the views nothing opens; warnings. See [App map, access, menu, audit](#app-map-access-menu-audit) below.
+- **Routes & Access**: roles x pages, checked on every web page; a Users & roles page; `@jrcan` in Blade.
+- **Menu Editor**: the app's menu, by groups, put in the layout; it leaves out the pages the user may not open.
+- **Audit Trail & Record Ownership**: who changed what (old and new values), and records each user sees only for themselves.
+- **Dashboard Builder**: numbers, charts, the latest records and saved queries on one page; each user sees the numbers of what they may see.
+- **Query Builder**: joins, sums and counts, filters with parameters, a preview of the rows; saved as a query class with an optional JSON / CSV page.
+- **Languages**: the views' texts put in `__()`, the translations in a table, and a language switcher on every page.
+- **Data Grid for a Model**: a server-side grid with search, filters, sorting, totals, a window to add / edit / view, inline edit, bulk delete, export (Excel, CSV, PDF, print) and import (CSV, Excel, JSON). See [Data grid](#data-grid-inline-edit-export-import) below.
 - **Quick Connect to an API** and **API Functions**: call an endpoint, then make its function in a new or an existing controller (and a model from its answer); list, edit and call every API function of the app. See [Quick connect and API functions](#quick-connect-and-api-functions) below.
 - **Form from PDF/DOCX...**: turns a blank PDF or Word form into `resources/forms/<id>.json`, plus the Laravel pages that show it, either keeping the document's look or as a web form.
 - **Fix the Last Laravel Error...**: reads the newest error in `storage/logs` and applies the expert's fix when it knows one.
@@ -190,6 +199,85 @@ Choose this file, all controllers, or the whole `app/` folder. Every query is ch
 - **What it reads:** `DB::table()` chains (where, select, orderBy, pluck, join, update, insert, upsert ...), Eloquent model calls (`Order::where(...)->update([...])`, `create([...])`), and raw SQL (`DB::select`, `DB::update`, `DB::statement`), including aliases and joins. A table or column name written in a property (`$this->orders_table`) or a constant is followed.
 - **Problems:** a table or column that is not in that database, with the closest real names (`aproved_by` → `approved_by`). Names made at run time are counted, not guessed. A connection that cannot be read is reported once.
 - **Values:** for each column the code writes literal values to or looks for (a status column, for example), the values and every place each one is set or looked for. It warns about values that differ only in case, or look like a misspelling of a value the code writes.
+
+## App map, access, menu, audit
+
+Four tools (Tools → Laravel Tools) for the parts every business app needs. None of them needs AI, and every change is shown for review before it is written.
+
+- **App Map:** a window with every route grouped by URL: controller method, views, models, middleware and who may open it. Double-click a line to open its file. It warns about routes that change data and that guests can send, controllers or methods that are not there, views nothing opens, and menu links whose route is gone. Copy gives the map as Markdown.
+- **Routes & Access:** name the roles, then tick which roles open each page (`orders.*`, `orders.index` or `/reports/*`; `guest` = not logged in). It writes:
+  - `config/jraccess.php` with the rules;
+  - a middleware on every web page (403 for a role that may not open it; guests go to the login page);
+  - the users' role column, a Users & roles page at `/access/users` (super role only) and `php artisan jraccess:role`;
+  - `@jrcan('page.name')` for Blade, and feature tests.
+
+  If the app uses spatie/laravel-permission, its roles are used.
+- **Menu Editor:** links (page or URL) in groups, written to `config/jrmenu.php` and shown by one partial at the top of the layout (`@include('vendor.jrmenu.menu')`). The menu leaves out pages the user may not open and routes that are gone, marks the open page and folds on a phone.
+- **Audit Trail & Record Ownership:** per model, `Audited` keeps every add, change and delete with who, when, the old and new values, and the page. `OwnedByUser` gives a new record the logged-in user as its owner, and each user then finds only their own records; the super role and the "see all" roles find every record. The Audit trail page at `/audit` has filters and shows one record's history.
+
+After applying: `php artisan migrate`, then `php artisan jraccess:role you@example.com admin`.
+
+## Dashboard, queries, languages, safe regeneration
+
+Three more tools (Tools → Laravel Tools), none of which needs AI:
+
+- **Dashboard Builder:**
+  - **Widgets:** numbers with the change from the period before, charts (bars, lines, pies) by month, day or a column, the latest records, and saved queries.
+  - **Where they are kept:** `config/jrdashboard.php`, shown at `/dashboard` with Chart.js. Every chart also opens as a table, and shows as simple bars offline.
+  - **Who sees what:** the widgets read through their models, so record ownership applies, and a widget can be limited to some roles.
+- **Query Builder:**
+  - **Building it:** the table, joins, columns with sums and counts, filters with fixed values or parameters, the order and a limit.
+  - **Preview:** runs it on the app's database inside a transaction that is rolled back, showing the SQL and the first rows.
+  - **What it writes:** `app/Queries/{Name}.php` with `query($params)` and `get($params)`, and optionally `/queries/{name}` (JSON, or CSV with `?format=csv`). The builder opens a saved query again.
+- **Languages:**
+  - **Texts:** puts the views' visible texts in `__()`.
+  - **Translations:** edited in a table and saved in `lang/{code}.json`. Spanish, French, Portuguese and German are filled in for the plugin's own words.
+  - **Switcher:** added to the menu. The language of every page follows the switcher, the user's `locale` column or the browser.
+
+**Made again without losing your code:**
+- **Keep blocks:** files the generators make again (data grid controllers, pages and tests, query classes, the dashboard page) have `@jrpilot-keep` blocks. Your code inside them stays.
+- **Changes elsewhere:** a file changed outside its keep blocks is not overwritten; the review says so.
+- **Grid hooks:** each data grid also calls `app/Hooks/{Model}GridHooks.php`, which is written once. Use it to change the rows, the rules, the values saved, what happens after a save, and whether a record may be deleted.
+
+## Table designer
+
+**Tools → Laravel Tools → Table Designer (New or Change a Table: Migration, Model)...** (or type `design a new table for products`). It needs no AI.
+
+- **A new table:** type the model's name; the table's name follows. Add the columns: name, type, size, decimals, nullable, default, unique, index, enum choices (`draft, sent`), and for a **foreign** column the table it points to and **On delete**. Tick created_at / updated_at and soft delete, then choose what to make: the migration and the model, plus CRUD pages or a data grid.
+- **Change a table:** choose its model. Every column shows as it is now. Type a new name to rename a column, change its type or size, tick **Remove** to drop it, or **Add a column**.
+  - **The migration:** one migration with a `down()` that undoes it. Foreign keys and indexes are dropped before renames and changes, and made again after.
+  - **The model:** `$fillable` and `$casts` follow the renamed and removed columns.
+  - **New columns:** they can also go to the forms, validation, lists and factory.
+  - **Leftovers:** the review lists the places in the code that still use a renamed or removed column.
+- On Laravel 10 or older, changing a column needs `doctrine/dbal` (the review says so).
+
+## Data grid (inline edit, export, import)
+
+**Tools → Laravel Tools → Data Grid for a Model (Inline Edit, Export, Import)...** (or type `make a data grid for orders`). It needs no AI.
+
+1. **Choose the model.** Its columns are read from the database when its structure was read before (Generate from a Database Table), else from the migrations.
+2. **For each column:** Show, Search, Sort, Edit in grid, In window, Total, and its Format (text, money, number, date, datetime, boolean, badge). Money columns get a total by default, long text stays out of the grid, and foreign keys show the related record's name.
+3. **What the grid does:** the add / edit / view window, inline edit, delete, bulk delete, the export formats, import and its key column. Then the title, the URL (`/orders/grid`), the middleware and the controller's name.
+
+**On the page:**
+- **Search and filters:** the search box looks in the text columns, and each column can be filtered. Sorting and paging happen on the server, so big tables stay fast. The footer totals add up all the filtered rows.
+- **Add / edit / view:** each in a window, with the right field for each column and the validation errors at the fields.
+- **Inline edit:** double-click a cell, change it, press **Enter** (Esc cancels). The value is checked with that column's rule.
+- **Delete and bulk delete:** delete one row, or tick rows and delete them together.
+- **Export:** Excel, CSV, PDF and Print, with the same search, filters and sorting as the screen.
+- **Import:** choose a CSV, Excel or JSON file. Its headings are matched to the columns, then choose **Add new rows**, **Add new rows, update the ones found** or **Only update the rows found** (found by the key column), and **All or nothing**. The report lists how many rows were added, updated and skipped, and the problem of each bad line.
+
+**Fields in the window:**
+- **Foreign keys:** a search box over the related table, by its name column.
+- **Linked choices:** for example, the state's choices follow the country chosen.
+- **Auto-fill:** choosing a product fills its price.
+- **Uploads:** columns named like photo, image or file get a drop zone with a preview; run `php artisan storage:link` once.
+- **Show when:** a condition (`status=shipped`) shows a field only for those values.
+- **Step:** a step number splits the window into steps.
+
+**Related records:** when other models point to this one (orders → customer), each record gets a page with its fields and a grid of each related model, showing only its rows.
+
+**The code:** `app/Http/Controllers/OrderGridController.php` describes the columns once (`$columns`), with the rules, the row as the grid shows it, the exports and the import. The page is `resources/views/orders/grid.blade.php`, the routes are one block in `routes/web.php`, and the tests are `tests/Feature/OrderGridTest.php`. Every grid shares `app/Support/JrGrid` and `public/vendor/jrgrid`. They are written once and never replaced, so you can change them.
 
 ## Connect to an API
 

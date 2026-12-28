@@ -180,6 +180,10 @@ final class RadResultsWindow {
                 return "\u2192 ";
             case "controller":
                 return "\u25B6 ";
+            case "section":
+                return "\u25A0 ";
+            case "model":
+                return "\u25C6 ";
             default:
                 return "";
         }

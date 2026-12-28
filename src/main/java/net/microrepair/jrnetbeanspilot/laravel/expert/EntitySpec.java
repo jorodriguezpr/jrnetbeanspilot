@@ -48,6 +48,10 @@ public final class EntitySpec {
         public int scale = -1;
         /** For "foreign": the column it points to in the other table. */
         public String refColumn = "id";
+        /** 0.16.0: an index on the column (not unique). */
+        public boolean index;
+        /** 0.16.0: for "foreign": cascade, restrict, set null, or "" (the database's default). */
+        public String onDelete = "";
 
         public boolean isForeign() {
             return type.equals("foreign");

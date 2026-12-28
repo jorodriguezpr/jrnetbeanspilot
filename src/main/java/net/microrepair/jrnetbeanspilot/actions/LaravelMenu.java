@@ -31,7 +31,7 @@ import org.openide.awt.ActionRegistration;
 
 /**
  * 0.5.0: Tools &gt; Laravel Tools (and the editor's right-click &gt; Laravel Tools); 0.9.0: also in Tools &gt; Copilot App;
- * 0.12.0: the RAD tools (trace a button, add a grid button, check the queries); 0.13.0: Connect to an API; 0.14.0: Quick connect, API functions. The tools need no AI and work
+ * 0.12.0: the RAD tools (trace a button, add a grid button, check the queries); 0.13.0: Connect to an API; 0.14.0: Quick connect, API functions; 0.15.0: Data grid for a model; 0.16.0: Table designer; 0.17.0: App map, Routes & Access, Menu editor, Audit trail; 0.18.0: Dashboard builder, Query builder, Languages. The tools need no AI and work
  * with Copilot on or off; their results and changes appear in the Copilot Agent window ("Laravel Tools" while
  * Copilot is off).
  */
@@ -267,6 +267,34 @@ public final class LaravelMenu {
         }
     }
 
+    @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.TableDesigner")
+    @ActionRegistration(displayName = "Table Designer (New or Change a Table: Migration, Model)...")
+    @ActionReferences({
+        @ActionReference(path = "Menu/Tools/Laravel Tools", position = 371),
+        @ActionReference(path = "Menu/Tools/Copilot App", position = 971),
+        @ActionReference(path = "Editors/Popup/Laravel Tools", position = 303)
+    })
+    public static final class TableDesigner implements ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            run(t -> t.tableDesigner());
+        }
+    }
+
+    @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.DataGrid")
+    @ActionRegistration(displayName = "Data Grid for a Model (Inline Edit, Export, Import)...")
+    @ActionReferences({
+        @ActionReference(path = "Menu/Tools/Laravel Tools", position = 373),
+        @ActionReference(path = "Menu/Tools/Copilot App", position = 973),
+        @ActionReference(path = "Editors/Popup/Laravel Tools", position = 305)
+    })
+    public static final class DataGrid implements ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            run(t -> t.dataGrid());
+        }
+    }
+
     @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.GridAction")
     @ActionRegistration(displayName = "Add an Action Button to a Data Grid...")
     @ActionReferences({
@@ -334,6 +362,104 @@ public final class LaravelMenu {
         @Override
         public void actionPerformed(ActionEvent e) {
             run(t -> t.apiFunctions());
+        }
+    }
+
+    @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.AppMap")
+    @ActionRegistration(displayName = "App Map (Pages, Routes, Models, Views)...")
+    @ActionReferences({
+        @ActionReference(path = "Menu/Tools/Laravel Tools", position = 391),
+        @ActionReference(path = "Menu/Tools/Copilot App", position = 991),
+        @ActionReference(path = "Editors/Popup/Laravel Tools", position = 340)
+    })
+    public static final class AppMap implements ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            run(t -> t.appMap());
+        }
+    }
+
+    @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.RoutesAccess")
+    @ActionRegistration(displayName = "Routes & Access (Roles x Pages)...")
+    @ActionReferences({
+        @ActionReference(path = "Menu/Tools/Laravel Tools", position = 393),
+        @ActionReference(path = "Menu/Tools/Copilot App", position = 993),
+        @ActionReference(path = "Editors/Popup/Laravel Tools", position = 342)
+    })
+    public static final class RoutesAccess implements ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            run(t -> t.routesAccess());
+        }
+    }
+
+    @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.MenuEditor")
+    @ActionRegistration(displayName = "Menu Editor...")
+    @ActionReferences({
+        @ActionReference(path = "Menu/Tools/Laravel Tools", position = 395),
+        @ActionReference(path = "Menu/Tools/Copilot App", position = 995),
+        @ActionReference(path = "Editors/Popup/Laravel Tools", position = 344)
+    })
+    public static final class MenuEditor implements ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            run(t -> t.menuEditor());
+        }
+    }
+
+    @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.AuditTrail")
+    @ActionRegistration(displayName = "Audit Trail & Record Ownership...")
+    @ActionReferences({
+        @ActionReference(path = "Menu/Tools/Laravel Tools", position = 397, separatorAfter = 398),
+        @ActionReference(path = "Menu/Tools/Copilot App", position = 997, separatorAfter = 998),
+        @ActionReference(path = "Editors/Popup/Laravel Tools", position = 346)
+    })
+    public static final class AuditTrail implements ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            run(t -> t.auditTrail());
+        }
+    }
+
+    @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.Dashboard")
+    @ActionRegistration(displayName = "Dashboard Builder...")
+    @ActionReferences({
+        @ActionReference(path = "Menu/Tools/Laravel Tools", position = 430, separatorBefore = 425),
+        @ActionReference(path = "Menu/Tools/Copilot App", position = 1030, separatorBefore = 1025),
+        @ActionReference(path = "Editors/Popup/Laravel Tools", position = 348)
+    })
+    public static final class Dashboard implements ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            run(t -> t.dashboard());
+        }
+    }
+
+    @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.QueryBuilder")
+    @ActionRegistration(displayName = "Query Builder...")
+    @ActionReferences({
+        @ActionReference(path = "Menu/Tools/Laravel Tools", position = 432),
+        @ActionReference(path = "Menu/Tools/Copilot App", position = 1032),
+        @ActionReference(path = "Editors/Popup/Laravel Tools", position = 350)
+    })
+    public static final class QueryBuilder implements ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            run(t -> t.queryBuilder());
+        }
+    }
+
+    @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.Languages")
+    @ActionRegistration(displayName = "Languages (Translate the App)...")
+    @ActionReferences({
+        @ActionReference(path = "Menu/Tools/Laravel Tools", position = 434),
+        @ActionReference(path = "Menu/Tools/Copilot App", position = 1034),
+        @ActionReference(path = "Editors/Popup/Laravel Tools", position = 352)
+    })
+    public static final class Languages implements ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            run(t -> t.languages());
         }
     }
 

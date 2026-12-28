@@ -1,0 +1,123 @@
+# The words of the pages JR NetBeans Pilot makes, translated (en	es	fr	pt	de). Tab-separated; a line per text.
+Add	Agregar	Ajouter	Adicionar	Hinzufügen
+Edit	Editar	Modifier	Editar	Bearbeiten
+View	Ver	Voir	Ver	Ansehen
+Save	Guardar	Enregistrer	Salvar	Speichern
+Close	Cerrar	Fermer	Fechar	Schließen
+Back	Atrás	Retour	Voltar	Zurück
+Next	Siguiente	Suivant	Próximo	Weiter
+Cancel	Cancelar	Annuler	Cancelar	Abbrechen
+Delete	Eliminar	Supprimer	Excluir	Löschen
+Delete selected	Eliminar seleccionados	Supprimer la sélection	Excluir selecionados	Auswahl löschen
+Delete this record?	¿Eliminar este registro?	Supprimer cet enregistrement ?	Excluir este registro?	Diesen Datensatz löschen?
+Delete the selected records?	¿Eliminar los registros seleccionados?	Supprimer les enregistrements sélectionnés ?	Excluir os registros selecionados?	Die ausgewählten Datensätze löschen?
+Deleted.	Eliminado.	Supprimé.	Excluído.	Gelöscht.
+deleted.	eliminados.	supprimés.	excluídos.	gelöscht.
+Saved.	Guardado.	Enregistré.	Salvo.	Gespeichert.
+Added.	Agregado.	Ajouté.	Adicionado.	Hinzugefügt.
+Import	Importar	Importer	Importar	Importieren
+Search...	Buscar...	Rechercher...	Pesquisar...	Suchen...
+Search	Buscar	Rechercher	Pesquisar	Suchen
+Search:	Buscar:	Rechercher :	Pesquisar:	Suchen:
+Choose the field it depends on first	Elija primero el campo del que depende	Choisissez d'abord le champ dont il dépend	Escolha primeiro o campo do qual depende	Wählen Sie zuerst das Feld, von dem es abhängt
+Nothing found	No se encontró nada	Aucun résultat	Nada encontrado	Nichts gefunden
+More: type to narrow it	Hay más: escriba para acotar	Il y en a d'autres : tapez pour affiner	Há mais: digite para filtrar	Mehr: tippen Sie, um einzugrenzen
+Drop a file here or choose one	Suelte un archivo aquí o elija uno	Déposez un fichier ici ou choisissez-en un	Solte um arquivo aqui ou escolha um	Datei hier ablegen oder auswählen
+Excel	Excel	Excel	Excel	Excel
+Print	Imprimir	Imprimer	Imprimir	Drucken
+Choose a CSV, Excel (.xlsx) or JSON file. Its first row names the columns.	Elija un archivo CSV, Excel (.xlsx) o JSON. Su primera fila nombra las columnas.	Choisissez un fichier CSV, Excel (.xlsx) ou JSON. Sa première ligne nomme les colonnes.	Escolha um arquivo CSV, Excel (.xlsx) ou JSON. A primeira linha nomeia as colunas.	Wählen Sie eine CSV-, Excel- (.xlsx) oder JSON-Datei. Die erste Zeile benennt die Spalten.
+(not imported)	(no se importa)	(non importé)	(não importado)	(nicht importiert)
+rows in the file.	filas en el archivo.	lignes dans le fichier.	linhas no arquivo.	Zeilen in der Datei.
+In the file	En el archivo	Dans le fichier	No arquivo	In der Datei
+Column	Columna	Colonne	Coluna	Spalte
+First value	Primer valor	Première valeur	Primeiro valor	Erster Wert
+Rows:	Filas:	Lignes :	Linhas:	Zeilen:
+Add new rows	Agregar filas nuevas	Ajouter de nouvelles lignes	Adicionar novas linhas	Neue Zeilen hinzufügen
+Add new rows, update the ones found	Agregar filas nuevas y actualizar las encontradas	Ajouter de nouvelles lignes, mettre à jour celles trouvées	Adicionar novas linhas e atualizar as encontradas	Neue Zeilen hinzufügen, gefundene aktualisieren
+Only update the rows found	Solo actualizar las filas encontradas	Mettre à jour uniquement les lignes trouvées	Atualizar apenas as linhas encontradas	Nur gefundene Zeilen aktualisieren
+found by	buscadas por	trouvées par	encontradas por	gefunden über
+All or nothing: when a row has an error, nothing is imported	Todo o nada: si una fila tiene un error, no se importa nada	Tout ou rien : si une ligne a une erreur, rien n'est importé	Tudo ou nada: se uma linha tiver erro, nada é importado	Alles oder nichts: Hat eine Zeile einen Fehler, wird nichts importiert
+added	agregadas	ajoutées	adicionadas	hinzugefügt
+updated	actualizadas	mises à jour	atualizadas	aktualisiert
+skipped	omitidas	ignorées	ignoradas	übersprungen
+nothing was imported because some rows have errors	no se importó nada porque algunas filas tienen errores	rien n'a été importé car certaines lignes ont des erreurs	nada foi importado porque algumas linhas têm erros	nichts wurde importiert, weil einige Zeilen Fehler haben
+Line	Línea	Ligne	Linha	Zeile
+Problem	Problema	Problème	Problema	Problem
+not deleted (refused)	no eliminados (rechazado)	non supprimés (refusé)	não excluídos (recusado)	nicht gelöscht (abgelehnt)
+Showing _START_ to _END_ of _TOTAL_ rows	Mostrando _START_ a _END_ de _TOTAL_ filas	Affichage de _START_ à _END_ sur _TOTAL_ lignes	Mostrando _START_ a _END_ de _TOTAL_ linhas	_START_ bis _END_ von _TOTAL_ Zeilen
+No rows	Sin filas	Aucune ligne	Nenhuma linha	Keine Zeilen
+(filtered from _MAX_ rows)	(filtrado de _MAX_ filas)	(filtré parmi _MAX_ lignes)	(filtrado de _MAX_ linhas)	(gefiltert aus _MAX_ Zeilen)
+Show _MENU_ rows	Mostrar _MENU_ filas	Afficher _MENU_ lignes	Mostrar _MENU_ linhas	_MENU_ Zeilen anzeigen
+Loading...	Cargando...	Chargement...	Carregando...	Wird geladen...
+First	Primera	Première	Primeira	Erste
+Last	Última	Dernière	Última	Letzte
+Previous	Anterior	Précédente	Anterior	Zurück
+Back to the list	Volver a la lista	Retour à la liste	Voltar à lista	Zurück zur Liste
+Main menu	Menú principal	Menu principal	Menu principal	Hauptmenü
+Menu	Menú	Menu	Menu	Menü
+Log out	Cerrar sesión	Se déconnecter	Sair	Abmelden
+Log in	Iniciar sesión	Se connecter	Entrar	Anmelden
+Language	Idioma	Langue	Idioma	Sprache
+Dashboard	Panel	Tableau de bord	Painel	Dashboard
+Open	Abrir	Ouvrir	Abrir	Öffnen
+Show as a table	Ver como tabla	Afficher en tableau	Mostrar como tabela	Als Tabelle anzeigen
+Nothing yet	Nada todavía	Rien pour l'instant	Nada ainda	Noch nichts
+vs. the period before	frente al período anterior	par rapport à la période précédente	em relação ao período anterior	ggü. dem Vorzeitraum
+Nothing in the period before	Nada en el período anterior	Rien sur la période précédente	Nada no período anterior	Nichts im Vorzeitraum
+This could not be shown.	No se pudo mostrar.	Impossible d'afficher ceci.	Não foi possível mostrar.	Konnte nicht angezeigt werden.
+No widgets yet: add them with the Dashboard builder.	Aún no hay elementos: agréguelos con el creador de paneles.	Aucun élément pour l'instant : ajoutez-les avec le créateur de tableau de bord.	Ainda não há elementos: adicione-os com o criador de painéis.	Noch keine Elemente: Fügen Sie sie mit dem Dashboard-Builder hinzu.
+Yes	Sí	Oui	Sim	Ja
+No	No	Non	Não	Nein
+(none)	(ninguno)	(aucun)	(nenhum)	(keine)
+Other	Otros	Autres	Outros	Sonstige
+Users & roles	Usuarios y roles	Utilisateurs et rôles	Usuários e funções	Benutzer & Rollen
+User	Usuario	Utilisateur	Usuário	Benutzer
+Users	Usuarios	Utilisateurs	Usuários	Benutzer
+Role	Rol	Rôle	Função	Rolle
+Roles	Roles	Rôles	Funções	Rollen
+Name	Nombre	Nom	Nome	Name
+Email	Correo electrónico	E-mail	E-mail	E-Mail
+Password	Contraseña	Mot de passe	Senha	Passwort
+Change	Cambiar	Changer	Alterar	Ändern
+Audit trail	Auditoría	Journal d'audit	Trilha de auditoria	Änderungsprotokoll
+When	Cuándo	Quand	Quando	Wann
+Who	Quién	Qui	Quem	Wer
+What	Qué	Quoi	O quê	Was
+Record	Registro	Enregistrement	Registro	Datensatz
+Event	Evento	Événement	Evento	Ereignis
+Changes	Cambios	Modifications	Alterações	Änderungen
+Created	Creado	Créé	Criado	Erstellt
+Updated	Actualizado	Mis à jour	Atualizado	Aktualisiert
+From	Desde	Du	De	Von
+To	Hasta	Au	Até	Bis
+Filter	Filtrar	Filtrer	Filtrar	Filtern
+Clear	Limpiar	Effacer	Limpar	Zurücksetzen
+Date	Fecha	Date	Data	Datum
+Total	Total	Total	Total	Summe
+Status	Estado	Statut	Status	Status
+Description	Descripción	Description	Descrição	Beschreibung
+Price	Precio	Prix	Preço	Preis
+Quantity	Cantidad	Quantité	Quantidade	Menge
+Customer	Cliente	Client	Cliente	Kunde
+Customers	Clientes	Clients	Clientes	Kunden
+Order	Pedido	Commande	Pedido	Bestellung
+Orders	Pedidos	Commandes	Pedidos	Bestellungen
+Product	Producto	Produit	Produto	Produkt
+Products	Productos	Produits	Produtos	Produkte
+Notes	Notas	Notes	Observações	Notizen
+Actions	Acciones	Actions	Ações	Aktionen
+Home	Inicio	Accueil	Início	Start
+Settings	Configuración	Paramètres	Configurações	Einstellungen
+Profile	Perfil	Profil	Perfil	Profil
+Reports	Informes	Rapports	Relatórios	Berichte
+Welcome	Bienvenido	Bienvenue	Bem-vindo	Willkommen
+Phone	Teléfono	Téléphone	Telefone	Telefon
+Address	Dirección	Adresse	Endereço	Adresse
+City	Ciudad	Ville	Cidade	Stadt
+Country	País	Pays	País	Land
+Created at	Creado el	Créé le	Criado em	Erstellt am
+Updated at	Actualizado el	Mis à jour le	Atualizado em	Aktualisiert am
+Submit	Enviar	Envoyer	Enviar	Absenden
+Remember me	Recordarme	Se souvenir de moi	Lembrar de mim	Angemeldet bleiben
+Forgot your password?	¿Olvidó su contraseña?	Mot de passe oublié ?	Esqueceu sua senha?	Passwort vergessen?
+Register	Registrarse	S'inscrire	Cadastrar	Registrieren

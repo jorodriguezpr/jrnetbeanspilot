@@ -6,6 +6,88 @@
 
 # Changelog
 
+## 0.18.0 - 2026-12-28
+
+- **Dashboard Builder...** (Tools → Laravel Tools, or type `make a dashboard`). It needs no AI. The first time, it suggests widgets from the app's models; add, change, order or remove them. Each widget is one of:
+  - **a number:** a count, sum, average, minimum or maximum of a model, for all time or a period (today, this week, month or year, the last 7, 30 or 90 days), with the change from the period before. It can be filtered (`status = paid`) and can link to a page.
+  - **a chart:** bars, a line, a pie or a doughnut, by month, by day or by a column. A foreign key shows the related record's name, not its number.
+  - **the latest records** of a model, with the columns chosen.
+  - **a saved query** (Query Builder), as a table or a chart.
+
+  The widgets are kept in `config/jrdashboard.php`, and the dialog reads them back. The page (`/dashboard`, or another URL when the app already has one) draws the charts with Chart.js. Every chart can also be shown as a table, and without Chart.js (offline) the charts are simple bars. Each widget reads through its model, so record ownership applies: each user sees the numbers of their own records. A widget can be limited to some roles. The page goes first in the menu when the app has one.
+- **Query Builder...** (or type `build a query`). It needs no AI. Choose the table, the joins (or "Add the joins of the foreign keys"), the columns with sums and counts, filters with fixed values or **parameters**, the order and a limit. **Preview** runs the query on the app's database, inside a transaction that is rolled back: it shows the SQL and the first rows. It writes:
+  - `app/Queries/{Name}.php` with `query($params)` (the builder, to add `->paginate()` or more) and `get($params)`. It starts from the model, so its scopes (such as record ownership) apply. A parameter left out is not applied, and LIKE's own characters are taken literally.
+  - optionally a page, `/queries/{name}`, that answers JSON, or CSV with `?format=csv`. The page is for the super role (Routes & Access), and opens only on a local machine without it.
+  - a feature test. The builder opens a saved query again to change it.
+- **Languages (Translate the App)...** (or type `make the app multi-language`). It needs no AI.
+  - **The views' texts:** the visible words of the views chosen (text, placeholder, title, alt, aria-label) are put in `{{ __('...') }}`. Expressions, directives, scripts, styles and comments are left alone.
+  - **The translations:** a table with one column per language, saved in `lang/{code}.json`. "Fill the empty cells from the plugin's word list" fills the words of the plugin's own pages in Spanish, French, Portuguese and German.
+  - **The switcher:** a language switcher in the menu's bar (or at the top of the layout). A middleware sets the language of every page: the one chosen, else the user's `locale` column when the users have one, else the browser's on a first visit.
+  - Data grids, the dashboard, the menu, Users & roles and the Audit trail already pass their words through `__()`. A grid's buttons, its column titles and DataTables' own words ("Showing 1 to 10 of 50 rows") are translated too.
+- **Files that can be made again safely:**
+  - **Stamp and keep blocks:** the files the generators make again carry a stamp, a fingerprint of what the plugin wrote, and `@jrpilot-keep` blocks. Code written inside a keep block stays when the file is made again.
+  - **Changes outside the keep blocks:** a file changed outside its keep blocks is kept as it is, with a note, unless you choose "Make it again even when ...".
+  - **The data grid's hooks class:** each data grid gets `app/Hooks/{Model}GridHooks.php`, written once and never made again. Use it to change the rows the grid shows, the validation rules, the values about to be saved, what happens after a save, a refusal to delete (with its message) and the values of a row. Bulk delete reports the rows it refused.
+  - **The App Map** lists the generated files and warns about the ones changed outside their keep blocks.
+
+## 0.17.0 - 2026-12-28
+
+- **App Map (Pages, Routes, Models, Views)...** (Tools → Laravel Tools, or type `show the app map`). It needs no AI. A window shows:
+  - **every route**, grouped by the first part of its URL: its controller method, the views it shows, the models it uses, its middleware and, with Routes & Access, **who may open it**. Double-click a line to open its file at the method; Copy gives the whole map as Markdown.
+  - **warnings:** a route that changes data (POST, PUT, PATCH, DELETE) that guests can send, a controller that is not in `app/`, a method that is not in its controller.
+  - **the models:** their table, whether they are audited, kept per user or soft-deleted, and which controllers use them.
+  - **the views no route, controller or view opens**, and, with the menu, the pages that are not in it and the links whose route is gone.
+- **Routes & Access (Roles x Pages)...** (or type `who can open each page`). It needs no AI. Name the roles, then tick, page by page, which roles open it. A page is a group of routes (`orders.*`), one route or a URL (`/reports/*`). `guest` means not logged in, and the super role opens every page. A page without a rule follows your choice: everyone, logged-in users, or the super role only. It writes:
+  - `config/jraccess.php` with the rules; the dialog reads it back, so you can change it with the plugin or by hand.
+  - **the check of every web page:** a middleware the service provider adds to the web group. A page the role may not open answers 403, and a guest goes to the login page when the app has one. Login, logout, register and password pages are always open.
+  - **the users' role column** (a migration), or the roles of spatie/laravel-permission or a `jrRoles()` method when the app has them.
+  - **a Users & roles page** (`/access/users`, for the super role only): find users, give each one a role. It keeps at least one user with the super role.
+  - `php artisan jraccess:role someone@example.com admin`, to give yourself the first role.
+  - `@jrcan('orders.index') ... @endjrcan` in Blade, and a `jr-page` gate.
+  - feature tests. The feature tests of grids made before get a line that lifts the page rules, so they keep testing the grid and pass.
+- **Menu Editor...** (or type `edit the menu`). It needs no AI. The app's pages are listed to arrange: label, page (route name) or a URL, and a group, so links of the same group open as one menu of the bar. It writes `config/jrmenu.php` and one partial, and puts the menu at the top of the layout. It can take the place of the layout's own navigation. The menu:
+  - leaves out the pages the user may not open (Routes & Access) and routes that are gone.
+  - marks the open page, shows the user's name with Log out, and folds behind a menu button on a phone.
+- **Audit Trail & Record Ownership...** (or type `add an audit trail`). It needs no AI. Per model, choose:
+  - **Audit its changes:** every add, change, delete and restore is kept in `audit_logs`, with who did it, the old and new values (hidden fields such as passwords left out), the page and the IP address. A failed audit write is logged and never stops the save.
+  - **Each user sees only their own:** a new record gets the logged-in user as its owner, and others' records are not found (lists, searches and opening one by its URL answer 404). An owner sent in a form is not taken. The super role and the "see all" roles see every record. A missing owner column gets its migration.
+  - **The Audit trail page** (`/audit`): filters by record, number, change and dates, and one record's history. It opens for the super role with Routes & Access, otherwise only on a local machine.
+- New migrations are named after the app's newest migration, so a change of a table never runs before the migration that creates the table.
+- The model lists (data grid, table designer, audit) no longer show traits or abstract classes of `app/Models`.
+
+## 0.16.0 - 2026-12-27
+
+- **Table Designer (New or Change a Table: Migration, Model)...** (Tools → Laravel Tools, the editor's right-click → Laravel Tools, or type `design a new table for products`). It needs no AI.
+  - **A new table:** name the model (the table name follows), then its columns, each with a type, size, decimals, nullable, default, unique, index, enum choices, and for a foreign key the table it points to and what happens on delete (cascade, restrict, set null). Add created_at / updated_at and soft delete. It writes the migration and the model, with its relations and hasMany in the parent models, plus optionally **CRUD pages** or a **data grid**.
+  - **Change a table that is there:** its columns show as they are, read from the database or from the migrations (with `nullable`, `unique`, `index`, defaults, enum choices and foreign keys). Change a column, rename it by typing the new name, tick Remove, or add columns.
+    - **One migration does it all, in a safe order:** foreign keys and indexes are dropped first, then renames, then changes, drops and additions, then the new indexes and foreign keys. Its `down()` undoes it, so `php artisan migrate:rollback` brings the table back.
+    - **The model follows:** `$fillable` and `$casts` change with the renamed or removed columns.
+    - **New columns** can also go to the forms, validation, lists and factory.
+    - **Removed or renamed columns:** the review lists every place in the code that still uses them (in the files that work with this model).
+    - Removing a column asks first, because its data is deleted.
+- **Smarter fields in the data grids** (the add / edit window and inline edit):
+  - **search selects for foreign keys:** typing searches the related table by its name column (name, title, code ...), 20 at a time, for tables of any size.
+  - **linked choices:** a field whose table points to another field of the form shows only the choices of that field's value. For example, the states of the country chosen, found when `states.country_id` matches the form's `country_id`.
+  - **auto-fill:** choosing a related record fills the form's fields its table also has. For example, choosing a product fills `price`.
+  - **uploads:** columns named like photo, image, logo, file, attachment or document get a drop zone with a preview. Images show as thumbnails in the grid, and files as links. They are kept on the public disk under a readable name. Editing without a new file keeps the one there.
+  - **shown by a condition:** "Show when" (`status=shipped`) shows a field only for those values. The server ignores the field while it is hidden.
+  - **steps:** give fields a step number, and the window gets numbered steps with Next and Back. Validation errors take you back to their step.
+- **A page for each record with its related records:** the grid of a model that other models point to (customers, with its orders and deliveries) gets a page for each record. The page shows the record's fields, then a grid of each related model with only that record's rows, where Add fills in the record. A related model with no grid yet gets one.
+- Grids made with 0.15.0 keep working. Their shared files are updated to this version when they were not changed by hand; a changed one is kept, with a note.
+
+## 0.15.0 - 2026-12-27
+
+- **Data Grid for a Model (Inline Edit, Export, Import)...** (Tools → Laravel Tools, the editor's right-click → Laravel Tools, or type `make a data grid for orders`). It needs no AI. Choose a model, then for each column whether it **shows**, is **searched**, **sorted**, **edited in the grid**, is **in the add / edit window** or has a **total** in the footer, and its **format**. The columns come from the database when its structure is read, else from the migrations: types, sizes, `nullable`, `unique`, defaults, enum choices and foreign keys. The page it makes has:
+  - **a server-side DataTables grid:** paging, the search box, column filters, sorting, and footer totals over all the filtered rows (not only the page). Values are formatted: money, numbers, dates, Yes/No badges, enum badges, and foreign keys by the related record's name.
+  - **add / edit / view in a window:** a field for each column (number, date, check box, select of the related records, enum choices), with Laravel's validation errors at the fields.
+  - **inline edit:** double-click a cell, type, then Enter (Esc cancels). Only the columns you allow can change, each one with its own validation rule.
+  - **delete** with "Are you sure?", and **bulk delete** with check boxes.
+  - **export** of the rows the search, filters and sorting left: **Excel** (a real .xlsx, made with PHP's zip extension, no package needed), **CSV** (UTF-8 with BOM, so Excel opens it right), **PDF** (with barryvdh/laravel-dompdf, or the print page the browser saves as PDF) and **print**.
+  - **import** from **CSV** (comma, semicolon or tab), **Excel .xlsx** or **JSON**: the file's headings are matched to the columns by name, and you can change any match. Choose to add new rows, update the rows found by a key column, or both. Every row is checked with the grid's rules: the import reports each bad line and its problem, and **all or nothing** saves no row when one has an error. Excel dates, yes/no/sí and decimal commas are read right.
+- **What it writes:**
+  - per grid: a controller (the columns are described once, in `$columns`), a view in the project's layout and CSS, one route block in `routes/web.php` (marked `@jrpilot-grid`, replaced when the grid is made again) and feature tests.
+  - shared by every grid, written once and never overwritten: `app/Support/JrGrid` (the query, the Excel writer, the file reader, the importer), `public/vendor/jrgrid` (script and styles) and the print view. jQuery and DataTables are loaded from the CDN only when the page does not have them already.
+
 ## 0.14.0 - 2026-12-27
 
 - **Quick Connect to an API (Call It, Then Make the Code)...** (Tools → Laravel Tools, the editor's right-click → Laravel Tools, a **Quick connect** button in the Connect to an API wizard, or type `quick connect to the api`). One screen, no AI:

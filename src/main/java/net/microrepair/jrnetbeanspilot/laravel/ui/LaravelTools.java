@@ -480,6 +480,13 @@ public final class LaravelTools {
     private static final Pattern ASK_API = Pattern.compile("(?iu)^\\s*(?:/expert\\s+)?(?:connect|call|consume|use|integrate|conecta(?:r|rse)?"
             + "|llama(?:r)?|consum(?:e|ir)|integra(?:r)?|usa(?:r)?)\\b.*\\b(?:an?|the|una?|la|el|external|externa|rest)?\\s*(?:external\\s+|rest\\s+)?"
             + "(?:api|web\\s*service|servicio\\s+web)\\b");
+    /** 0.16.0: "design a table" / "change the products table" / "diseña una tabla". */
+    private static final Pattern ASK_TABLE = Pattern.compile("(?iu)^\\s*(?:/expert\\s+)?(?:design|create|make|new|change|alter|modify|edit|"
+            + "dise[nñ]a(?:r)?|crea(?:r)?|cambia(?:r)?|modifica(?:r)?|edita(?:r)?)\\b.*\\b(?:tables?|tablas?)\\b(?!.*\\b(?:grid|datos)\\b)"
+            + "|^\\s*table\\s+designer\\b|^\\s*dise[nñ]ador\\s+de\\s+tablas\\b");
+    /** 0.15.0: "make a data grid for orders" / "crea un grid de datos para pedidos". */
+    private static final Pattern ASK_DATAGRID = Pattern.compile("(?iu)^\\s*(?:/expert\\s+)?(?:make|create|build|generate|add|crea(?:r)?|haz|hacer"
+            + "|genera(?:r)?|agrega(?:r)?)\\b.*\\b(?:data\\s*grid|datagrid|grid\\s+de\\s+datos|tabla\\s+de\\s+datos|data\\s*table)\\b");
     /** 0.14.0: "quick connect to an API" / "conexión rápida a una API". */
     private static final Pattern ASK_API_QUICK = Pattern.compile("(?iu)^\\s*(?:/expert\\s+)?(?:quick\\s*connect|conexi[oó]n\\s+r[aá]pida"
             + "|conecta(?:r)?\\s+r[aá]pido)\\b");
@@ -487,13 +494,43 @@ public final class LaravelTools {
     private static final Pattern ASK_API_LIST = Pattern.compile("(?iu)^\\s*(?:/expert\\s+)?(?:list|show|edit|open|lista(?:r)?|muestra(?:r)?"
             + "|ver|edita(?:r)?|abre|abrir)\\b.*\\b(?:api\\s+(?:functions|calls)|functions\\s+that\\s+call\\s+(?:an?\\s+)?apis?"
             + "|funciones\\s+(?:de\\s+)?(?:la\\s+|las\\s+)?apis?|llamadas\\s+(?:a\\s+)?(?:la\\s+|las\\s+)?apis?)\\b");
+    /** 0.17.0: "show the app map" / "mapa de la aplicación". */
+    private static final Pattern ASK_APPMAP = Pattern.compile("(?iu)^\\s*(?:/expert\\s+)?(?:show|open|make|draw|list|muestra(?:r)?|abre|abrir|haz|ver)?\\b.*"
+            + "\\b(?:app\\s*map|map\\s+of\\s+the\\s+(?:app|application|project)|mapa\\s+de\\s+la\\s+(?:app|aplicaci[oó]n)|mapa\\s+del\\s+proyecto)\\b");
+    /** 0.17.0: "who can open each page" / "roles and access" / "permisos por rol". */
+    private static final Pattern ASK_ACCESS = Pattern.compile("(?iu)\\b(?:routes?\\s*(?:&|and)\\s*access|roles?\\s*(?:x|and|&|by|per)\\s*pages?"
+            + "|page\\s+access|access\\s+(?:control|rules|matrix)|who\\s+(?:can|may)\\s+open|permisos?\\s+(?:por|de)\\s+(?:rol|roles|p[aá]gina)"
+            + "|roles?\\s+y\\s+(?:p[aá]ginas|permisos|acceso)|control\\s+de\\s+acceso|qui[eé]n\\s+puede\\s+abrir)\\b");
+    /** 0.17.0: "edit the menu" / "menu editor" / "edita el menú". */
+    private static final Pattern ASK_MENU = Pattern.compile("(?iu)^\\s*(?:/expert\\s+)?(?:(?:make|create|build|edit|change|arrange|add|crea(?:r)?|haz|"
+            + "edita(?:r)?|cambia(?:r)?|organiza(?:r)?)\\b.*\\b(?:the\\s+|a\\s+|el\\s+|un\\s+)?(?:app'?s\\s+)?(?:menu|men[uú]|navigation\\s+bar|navbar)(?![\\w\\u00C0-\\u024F])"
+            + "|menu\\s+editor|editor\\s+de(?:l)?\\s+men[uú])");
+    /** 0.17.0: "audit trail" / "keep records per user" / "auditoría". */
+    private static final Pattern ASK_AUDIT = Pattern.compile("(?iu)\\b(?:audit\\s*(?:trail|log)|record\\s+ownership|own(?:ed)?\\s+records|records?\\s+per\\s+user"
+            + "|history\\s+of\\s+changes|auditor[ií]a|historial\\s+de\\s+cambios|registros\\s+por\\s+usuario)\\b");
+    /** 0.18.0: "make a dashboard" / "crea un panel de control". */
+    private static final Pattern ASK_DASHBOARD = Pattern.compile("(?iu)^\\s*(?:/expert\\s+)?(?:make|create|build|edit|change|add|design|open|crea(?:r)?|haz|hacer"
+            + "|edita(?:r)?|cambia(?:r)?|agrega(?:r)?|dise[nñ]a(?:r)?|arma(?:r)?)\\b.*\\b(?:dashboard|panel\\s+de\\s+control|tablero(?:\\s+de\\s+control)?|cuadro\\s+de\\s+mando)\\b"
+            + "|\\bdashboard\\s+builder\\b|\\bcreador\\s+de\\s+paneles\\b");
+    /** 0.18.0: "query builder" / "build a query" / "crea una consulta". */
+    private static final Pattern ASK_QUERYBUILDER = Pattern.compile("(?iu)\\b(?:query\\s+builder|visual\\s+query|constructor\\s+de\\s+consultas)\\b"
+            + "|^\\s*(?:/expert\\s+)?(?:build|make|create|design|write|new|crea(?:r)?|haz|dise[nñ]a(?:r)?|arma(?:r)?)\\b.*\\b(?:an?\\s+|una?\\s+)?(?:query|consulta)\\b");
+    /** 0.18.0: "translate the app" / "multi-language" / "traduce la aplicación". */
+    private static final Pattern ASK_LANG = Pattern.compile("(?iu)\\b(?:multi[-\\s]?(?:language|lingual)|translat(?:e|ion|ions)\\b.*\\b(?:app|application|site|views?|pages?)"
+            + "|languages?\\s+switcher|traduc(?:e|ir|ci[oó]n|ciones)\\b.*\\b(?:app|aplicaci[oó]n|sitio|vistas?|p[aá]ginas?)|varios\\s+idiomas|multi\\s*idioma|selector\\s+de\\s+idioma)");
     private static final Pattern ASK_QUERIES = Pattern.compile("(?iu)^\\s*(?:/expert\\s+)?(?:check|verify|revisa|verifica|comprueba)"
             + "\\b.*\\b(?:quer(?:y|ies)|consultas?|tables?\\s+and\\s+columns|tablas\\s+y\\s+columnas)\\b");
 
     /** The RAD tool a typed request asks for: "trace", "grid", "queries", or "" for none. */
     public static String radKind(String request) {
         return ASK_TRACE.matcher(request).find() ? "trace" : ASK_GRID.matcher(request).find() ? "grid"
-                : ASK_QUERIES.matcher(request).find() ? "queries" : ASK_API_QUICK.matcher(request).find() ? "apiquick"
+                : ASK_QUERIES.matcher(request).find() ? "queries" : ASK_DATAGRID.matcher(request).find() ? "datagrid"
+                : ASK_APPMAP.matcher(request).find() ? "appmap" : ASK_ACCESS.matcher(request).find() ? "access"
+                : ASK_AUDIT.matcher(request).find() ? "audit" : ASK_DASHBOARD.matcher(request).find() ? "dashboard"
+                : ASK_LANG.matcher(request).find() ? "lang" : ASK_QUERYBUILDER.matcher(request).find() ? "querybuilder"
+                : ASK_MENU.matcher(request).find() ? "menu"
+                : ASK_TABLE.matcher(request).find() ? "table"
+                : ASK_API_QUICK.matcher(request).find() ? "apiquick"
                 : ASK_API_LIST.matcher(request).find() ? "apifunctions" : ASK_API.matcher(request).find() ? "api" : "";
     }
 
@@ -511,6 +548,33 @@ public final class LaravelTools {
                 return true;
             case "api":
                 connectApi();
+                return true;
+            case "table":
+                tableDesigner();
+                return true;
+            case "datagrid":
+                dataGrid();
+                return true;
+            case "appmap":
+                appMap();
+                return true;
+            case "access":
+                routesAccess();
+                return true;
+            case "menu":
+                menuEditor();
+                return true;
+            case "audit":
+                auditTrail();
+                return true;
+            case "dashboard":
+                dashboard();
+                return true;
+            case "querybuilder":
+                queryBuilder();
+                return true;
+            case "lang":
+                languages();
                 return true;
             case "apiquick":
                 quickConnect();
@@ -935,6 +999,433 @@ public final class LaravelTools {
                         connectApi(toWizard[0]);
                     }
                 });
+            }
+        });
+    }
+
+    /**
+     * 0.16.0: the table designer: a new table (migration, model, and optionally CRUD pages or a data grid), or the
+     * changes of a table that is there (one migration with its undo; the model follows; new columns go to the forms).
+     */
+    public void tableDesigner() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        String file = host.editorRel(root);
+        host.running(true);
+        host.status("Table designer: reading the models and tables ...");
+        work(() -> {
+            try {
+                LaravelProfile p = LaravelProfile.of(root, info(root));
+                DbSchema db = DbSchema.cached(root, "", LaravelEditor.schemaCache());
+                List<String> models = net.microrepair.jrnetbeanspilot.laravel.expert.GridGenerator.models(p);
+                List<String> tables = new ArrayList<>(p.tables.keySet());
+                if (db != null) {
+                    for (DbSchema.Table t : db.tables) {
+                        if (!tables.contains(t.qualified())) {
+                            tables.add(t.qualified());
+                        }
+                    }
+                }
+                tables.sort(String::compareToIgnoreCase);
+                java.util.regex.Matcher fm = java.util.regex.Pattern.compile("^app/Models/(\\w+)\\.php$").matcher(file);
+                String preferred = fm.find() ? fm.group(1) : "";
+                net.microrepair.jrnetbeanspilot.laravel.expert.TableDesigner.Design d = onEdt(() -> TableDesignerDialog.show(models, tables, preferred,
+                        m -> net.microrepair.jrnetbeanspilot.laravel.expert.TableDesigner.of(p, m, db),
+                        x -> new net.microrepair.jrnetbeanspilot.laravel.expert.TableDesigner(p, x).problem()));
+                if (d == null) {
+                    return;
+                }
+                net.microrepair.jrnetbeanspilot.laravel.expert.TableDesigner td = new net.microrepair.jrnetbeanspilot.laravel.expert.TableDesigner(p, d);
+                List<Change> changes = td.generate();
+                String msg = (d.existing ? "The changes of the " + d.table + " table" : "The new " + d.table + " table and the " + d.model + " model")
+                        + (d.make.equals("crud") ? ", with CRUD pages" : d.make.equals("grid") ? ", with a data grid" : "") + " (no AI). "
+                        + "After applying: php artisan migrate" + (d.existing ? " (php artisan migrate:rollback undoes it)." : ".");
+                ui(() -> {
+                    host.user((d.existing ? "Change the table " : "New table ") + d.table);
+                    host.result(root, "Table designer (no AI)", msg, td.notes, changes, List.of());
+                });
+            } catch (Exception ex) {
+                ui(() -> host.note("Table designer: " + ex.getMessage()));
+            } finally {
+                ui(() -> host.running(false));
+            }
+        });
+    }
+
+    /**
+     * 0.15.0: "Data Grid for a Model": a server-side DataTables page for a model with search, filters, sorting,
+     * totals, add / edit / view in a window, inline edit, delete, bulk delete, export (Excel, CSV, PDF, print) and
+     * import (CSV, Excel, JSON). Made by rules; reviewed before writing.
+     */
+    public void dataGrid() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        String file = host.editorRel(root);
+        host.running(true);
+        host.status("Data grid: reading the models and their columns ...");
+        work(() -> {
+            try {
+                LaravelProfile p = LaravelProfile.of(root, info(root));
+                DbSchema db = DbSchema.cached(root, "", LaravelEditor.schemaCache());
+                List<String> models = net.microrepair.jrnetbeanspilot.laravel.expert.GridGenerator.models(p);
+                java.util.regex.Matcher fm = java.util.regex.Pattern.compile("^app/Models/(\\w+)\\.php$").matcher(file);
+                String preferred = fm.find() ? fm.group(1) : "";
+                net.microrepair.jrnetbeanspilot.laravel.expert.GridGenerator.Spec spec = onEdt(() -> GridDialog.show(models, preferred,
+                        m -> net.microrepair.jrnetbeanspilot.laravel.expert.GridGenerator.forModel(p, m, db)));
+                if (spec == null) {
+                    return;
+                }
+                net.microrepair.jrnetbeanspilot.laravel.expert.GridGenerator g = new net.microrepair.jrnetbeanspilot.laravel.expert.GridGenerator(p, spec);
+                List<Change> changes = g.generate();
+                StringBuilder msg = new StringBuilder();
+                msg.append("The data grid of ").append(spec.entity.model).append(" (no AI):\n\n");
+                msg.append("- page: ").append(spec.url).append(" (route ").append(g.routeName()).append(".index)\n");
+                msg.append("- ").append(spec.controller).append(": data, add / edit").append(spec.inline ? " / inline edit" : "")
+                        .append(spec.delete ? ", delete" : "").append(spec.bulk ? ", bulk delete" : "")
+                        .append(spec.export.isEmpty() ? "" : ", export " + String.join(", ", spec.export))
+                        .append(spec.importOn ? ", import CSV / Excel / JSON" : "").append("\n");
+                long shown = spec.columns.stream().filter(c -> c.show).count();
+                msg.append("- ").append(shown).append(" columns shown");
+                long totals = spec.columns.stream().filter(c -> c.show && c.total).count();
+                msg.append(totals > 0 ? ", " + totals + " with a total in the footer" : "").append("\n");
+                msg.append("\nOpen ").append(spec.url).append(" in your app after applying (php artisan serve).");
+                ui(() -> {
+                    host.user("Data grid for " + spec.entity.model);
+                    host.result(root, "Data grid (no AI)", msg.toString(), g.notes, changes, List.of());
+                });
+            } catch (Exception ex) {
+                ui(() -> host.note("Data grid: " + ex.getMessage()));
+            } finally {
+                ui(() -> host.running(false));
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- 0.17.0: app map, access, menu, audit
+
+    /** The route names of config/jrmenu.php; null when the app has no menu. */
+    private static java.util.Set<String> menuRoutes(LaravelProfile p) {
+        if (!p.exists(net.microrepair.jrnetbeanspilot.laravel.expert.MenuBuilder.FILE)) {
+            return null;
+        }
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        for (net.microrepair.jrnetbeanspilot.laravel.expert.MenuBuilder.Item i : net.microrepair.jrnetbeanspilot.laravel.expert.MenuBuilder.current(p).items) {
+            if (!i.route.isEmpty()) {
+                out.add(i.route);
+            }
+        }
+        return out;
+    }
+
+    /** config/jraccess.php when the app has it; null when not. */
+    private static net.microrepair.jrnetbeanspilot.laravel.expert.AccessConfig accessOf(LaravelProfile p) {
+        String t = p.read(net.microrepair.jrnetbeanspilot.laravel.expert.AccessConfig.FILE);
+        return t.isEmpty() ? null : net.microrepair.jrnetbeanspilot.laravel.expert.AccessConfig.parse(t);
+    }
+
+    /**
+     * 0.17.0: the App map: every page and route with its controller, views, models, middleware and who may open it;
+     * the models; the views nothing opens; warnings (data guests can change, a missing controller). No AI.
+     */
+    public void appMap() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        host.running(true);
+        host.status("App map: reading the routes, controllers, models and views ...");
+        work(() -> {
+            try {
+                LaravelProfile p = LaravelProfile.of(root, info(root));
+                net.microrepair.jrnetbeanspilot.laravel.rad.AppMap map = net.microrepair.jrnetbeanspilot.laravel.rad.AppMap.of(rad(root), accessOf(p), menuRoutes(p));
+                List<RadResultsWindow.Row> rows = new ArrayList<>();
+                for (net.microrepair.jrnetbeanspilot.laravel.rad.AppMap.Entry e : map.entries) {
+                    rows.add(new RadResultsWindow.Row(e.kind, e.text, e.depth, e.file, e.line));
+                }
+                String md = map.markdown(root.getFileName().toString());
+                ui(() -> {
+                    host.user("App map");
+                    host.result(root, "App map (no AI)", map.summary + "\n\nThe map is open in its own window: double-click a line to open "
+                            + "its file. Copy gives it as Markdown.", List.of(), List.of(), List.of());
+                    RadResultsWindow.show("App map: " + root.getFileName(), map.summary, rows, root, md);
+                });
+            } catch (Exception ex) {
+                ui(() -> host.note("App map: " + ex.getMessage()));
+            } finally {
+                ui(() -> host.running(false));
+            }
+        });
+    }
+
+    /**
+     * 0.17.0: Routes & Access: roles x pages in config/jraccess.php, checked on every web page; a Users & roles page,
+     * @jrcan for Blade, jraccess:role, feature tests. Reviewed before writing.
+     */
+    public void routesAccess() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        host.running(true);
+        host.status("Routes & Access: reading the routes and config/jraccess.php ...");
+        work(() -> {
+            try {
+                LaravelProfile p = LaravelProfile.of(root, info(root)).withDatabase(DbSchema.cached(root, "", LaravelEditor.schemaCache()));
+                net.microrepair.jrnetbeanspilot.laravel.expert.AccessConfig current = net.microrepair.jrnetbeanspilot.laravel.expert.AccessGenerator.current(p);
+                List<net.microrepair.jrnetbeanspilot.laravel.rad.AppMap.Page> pages = net.microrepair.jrnetbeanspilot.laravel.rad.AppMap.accessPages(rad(root).routes(), current);
+                String own = net.microrepair.jrnetbeanspilot.laravel.expert.AccessGenerator.ownRoles(p);
+                AccessDialog.Result r = onEdt(() -> AccessDialog.show(current, pages, own));
+                if (r == null) {
+                    return;
+                }
+                net.microrepair.jrnetbeanspilot.laravel.expert.AccessGenerator g = new net.microrepair.jrnetbeanspilot.laravel.expert.AccessGenerator(p, r.config);
+                g.usersPage = r.usersPage;
+                g.tests = r.tests;
+                List<Change> changes = g.generate();
+                String msg = "Routes & Access (no AI): " + r.config.roles.size() + " roles, " + r.config.pages.size() + " page rules; a page "
+                        + "without a rule: " + r.config.policy + ". After applying: php artisan migrate (when the users get the role column)"
+                        + (r.usersPage ? ", then php artisan jraccess:role you@example.com " + r.config.superRole + " and open /access/users." : ".");
+                ui(() -> {
+                    host.user("Routes & Access");
+                    host.result(root, "Routes & Access (no AI)", msg, g.notes, changes, List.of());
+                });
+            } catch (Exception ex) {
+                ui(() -> host.note("Routes & Access: " + ex.getMessage()));
+            } finally {
+                ui(() -> host.running(false));
+            }
+        });
+    }
+
+    /** 0.17.0: the Menu Editor: config/jrmenu.php and one partial in the layout; pages the user may not open are left out. */
+    public void menuEditor() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        host.running(true);
+        host.status("Menu editor: reading the pages and the layouts ...");
+        work(() -> {
+            try {
+                LaravelProfile p = LaravelProfile.of(root, info(root));
+                net.microrepair.jrnetbeanspilot.laravel.expert.MenuBuilder.Spec current = net.microrepair.jrnetbeanspilot.laravel.expert.MenuBuilder.current(p);
+                java.util.Map<String, String> pages = new java.util.LinkedHashMap<>();
+                for (net.microrepair.jrnetbeanspilot.laravel.rad.RouteMap.Route rt : net.microrepair.jrnetbeanspilot.laravel.rad.AppMap.menuPages(rad(root).routes())) {
+                    pages.put(rt.name, "/" + rt.uri);
+                }
+                List<String> layouts = net.microrepair.jrnetbeanspilot.laravel.expert.MenuBuilder.layouts(p);
+                net.microrepair.jrnetbeanspilot.laravel.expert.MenuBuilder.Spec s = onEdt(() -> MenuDialog.show(current, pages, layouts,
+                        l -> p.read(l).matches("(?s).*@include\\(\\s*['\"]layouts\\.navigation['\"]\\s*\\).*")));
+                if (s == null) {
+                    return;
+                }
+                net.microrepair.jrnetbeanspilot.laravel.expert.MenuBuilder g = new net.microrepair.jrnetbeanspilot.laravel.expert.MenuBuilder(p, s);
+                List<Change> changes = g.generate();
+                long groups = s.items.stream().map(i -> i.group).filter(x -> !x.isBlank()).distinct().count();
+                String msg = "The menu (no AI): " + s.items.size() + " links" + (groups > 0 ? " in " + groups + (groups == 1 ? " group" : " groups") : "")
+                        + (s.layout.isEmpty() ? "; not put in a layout (@include('vendor.jrmenu.menu') shows it)." : ", at the top of " + s.layout + ".");
+                ui(() -> {
+                    host.user("Menu editor");
+                    if (changes.isEmpty()) {
+                        host.note("Menu editor: nothing to change, the menu is already like this.");
+                    } else {
+                        host.result(root, "Menu editor (no AI)", msg, g.notes, changes, List.of());
+                    }
+                });
+            } catch (Exception ex) {
+                ui(() -> host.note("Menu editor: " + ex.getMessage()));
+            } finally {
+                ui(() -> host.running(false));
+            }
+        });
+    }
+
+    /** 0.17.0: Audit trail & record ownership per model, and the Audit trail page. */
+    public void auditTrail() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        host.running(true);
+        host.status("Audit trail: reading the models ...");
+        work(() -> {
+            try {
+                LaravelProfile p = LaravelProfile.of(root, info(root)).withDatabase(DbSchema.cached(root, "", LaravelEditor.schemaCache()));
+                net.microrepair.jrnetbeanspilot.laravel.expert.AuditGenerator g = net.microrepair.jrnetbeanspilot.laravel.expert.AuditGenerator.of(p);
+                boolean access = p.exists(net.microrepair.jrnetbeanspilot.laravel.expert.AccessConfig.FILE);
+                Boolean ok = onEdt(() -> AuditDialog.show(g, access));
+                if (ok == null || !ok) {
+                    return;
+                }
+                List<Change> changes = g.generate();
+                long audited = g.models.stream().filter(m -> m.audit).count();
+                long owned = g.models.stream().filter(m -> m.own).count();
+                String msg = "Audit trail & ownership (no AI): " + audited + (audited == 1 ? " model" : " models") + " audited, " + owned
+                        + (owned == 1 ? " model" : " models") + " kept per user." + (g.viewer ? " After applying: php artisan migrate, then open /audit." : "");
+                ui(() -> {
+                    host.user("Audit trail & ownership");
+                    if (changes.isEmpty()) {
+                        host.note("Audit trail: nothing to change, the models are already like this.");
+                    } else {
+                        host.result(root, "Audit trail & ownership (no AI)", msg, g.notes, changes, List.of());
+                    }
+                });
+            } catch (Exception ex) {
+                ui(() -> host.note("Audit trail: " + ex.getMessage()));
+            } finally {
+                ui(() -> host.running(false));
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- 0.18.0: dashboard, query builder, languages
+
+    /** 0.18.0: the Dashboard builder: numbers, charts, latest records and saved queries on one page. */
+    public void dashboard() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        host.running(true);
+        host.status("Dashboard: reading the models and the routes ...");
+        work(() -> {
+            try {
+                LaravelProfile p = LaravelProfile.of(root, info(root)).withDatabase(DbSchema.cached(root, "", LaravelEditor.schemaCache()));
+                net.microrepair.jrnetbeanspilot.laravel.expert.AppData data = net.microrepair.jrnetbeanspilot.laravel.expert.AppData.of(p);
+                List<String> taken = new ArrayList<>();
+                List<String> routes = new ArrayList<>();
+                for (net.microrepair.jrnetbeanspilot.laravel.rad.RouteMap.Route rt : rad(root).routes().routes) {
+                    if (rt.name == null || !rt.name.startsWith("jrdashboard.")) {
+                        taken.add(rt.uri.replaceAll("^/+|/+$", ""));
+                    }
+                }
+                for (net.microrepair.jrnetbeanspilot.laravel.rad.RouteMap.Route rt : net.microrepair.jrnetbeanspilot.laravel.rad.AppMap.menuPages(rad(root).routes())) {
+                    routes.add(rt.name);
+                }
+                net.microrepair.jrnetbeanspilot.laravel.expert.DashboardGenerator.Spec current = net.microrepair.jrnetbeanspilot.laravel.expert.DashboardGenerator.current(p, p.read("routes/web.php"));
+                if (!p.exists(net.microrepair.jrnetbeanspilot.laravel.expert.DashboardGenerator.FILE)) {
+                    current.url = net.microrepair.jrnetbeanspilot.laravel.expert.DashboardGenerator.freeUrl(taken);
+                }
+                List<String> queries = new ArrayList<>(net.microrepair.jrnetbeanspilot.laravel.expert.QueryDesigner.saved(root).keySet());
+                boolean menu = p.exists(net.microrepair.jrnetbeanspilot.laravel.expert.MenuBuilder.FILE);
+                net.microrepair.jrnetbeanspilot.laravel.expert.DashboardGenerator.Spec s = onEdt(() -> DashboardDialog.show(current, data, routes, queries, menu,
+                        x -> new net.microrepair.jrnetbeanspilot.laravel.expert.DashboardGenerator(p, data, x, taken).problem()));
+                if (s == null) {
+                    return;
+                }
+                net.microrepair.jrnetbeanspilot.laravel.expert.DashboardGenerator g = new net.microrepair.jrnetbeanspilot.laravel.expert.DashboardGenerator(p, data, s, taken);
+                List<Change> changes = g.generate();
+                String msg = "The dashboard (no AI): " + s.widgets.size() + " widgets at " + s.url + (s.auth ? " (logged-in users)" : "") + ".";
+                ui(() -> {
+                    host.user("Dashboard builder");
+                    if (changes.isEmpty()) {
+                        host.note("Dashboard: nothing to change, it is already like this.");
+                    } else {
+                        host.result(root, "Dashboard builder (no AI)", msg, g.notes, changes, List.of());
+                    }
+                });
+            } catch (Exception ex) {
+                ui(() -> host.note("Dashboard: " + ex.getMessage()));
+            } finally {
+                ui(() -> host.running(false));
+            }
+        });
+    }
+
+    /** 0.18.0: the visual Query builder: a class of app/Queries (and a JSON / CSV page), with a preview of its rows. */
+    public void queryBuilder() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        host.running(true);
+        host.status("Query builder: reading the tables ...");
+        work(() -> {
+            try {
+                LaravelProfile p = LaravelProfile.of(root, info(root)).withDatabase(DbSchema.cached(root, "", LaravelEditor.schemaCache()));
+                net.microrepair.jrnetbeanspilot.laravel.expert.AppData data = net.microrepair.jrnetbeanspilot.laravel.expert.AppData.of(p);
+                if (data.sources.isEmpty()) {
+                    ui(() -> host.note("Query builder: no tables were found (no models or migrations, and the database was not read)."));
+                    return;
+                }
+                java.util.Map<String, net.microrepair.jrnetbeanspilot.laravel.expert.QueryDesigner.Spec> saved = net.microrepair.jrnetbeanspilot.laravel.expert.QueryDesigner.saved(root);
+                String php = host.php();
+                QueryDialog.Result r = onEdt(() -> QueryDialog.show(saved, data,
+                        x -> {
+                            net.microrepair.jrnetbeanspilot.laravel.expert.QueryDesigner d = new net.microrepair.jrnetbeanspilot.laravel.expert.QueryDesigner(p, data, x);
+                            String problem = d.problem();
+                            return problem.isEmpty() ? d.code() : "!" + problem;
+                        },
+                        (x, params) -> {
+                            try {
+                                return new net.microrepair.jrnetbeanspilot.laravel.expert.QueryDesigner(p, data, x).preview(php, params, 50, new CommandRunner(), 60);
+                            } catch (IOException ex) {
+                                return java.util.Map.of("error", String.valueOf(ex.getMessage()));
+                            }
+                        }));
+                if (r == null) {
+                    return;
+                }
+                net.microrepair.jrnetbeanspilot.laravel.expert.QueryDesigner g = new net.microrepair.jrnetbeanspilot.laravel.expert.QueryDesigner(p, data, r.spec);
+                g.tests = r.tests;
+                g.force = r.force;
+                List<Change> changes = g.generate();
+                String msg = "The query " + r.spec.name + " (no AI): app/Queries/" + r.spec.name + ".php with query() and get()"
+                        + (r.spec.page ? "; its page: /queries/" + net.microrepair.jrnetbeanspilot.laravel.expert.QueryDesigner.slug(r.spec.name) + " (JSON, ?format=csv)" : "") + ".";
+                ui(() -> {
+                    host.user("Query builder");
+                    if (changes.isEmpty()) {
+                        host.note(g.notes.isEmpty() ? "Query builder: nothing to change, the query is already like this." : "Query builder: " + String.join(" ", g.notes));
+                    } else {
+                        host.result(root, "Query builder (no AI)", msg, g.notes, changes, List.of());
+                    }
+                });
+            } catch (Exception ex) {
+                ui(() -> host.note("Query builder: " + ex.getMessage()));
+            } finally {
+                ui(() -> host.running(false));
+            }
+        });
+    }
+
+    /** 0.18.0: Languages: texts in __(), lang/{locale}.json edited in a table, a language switcher on every page. */
+    public void languages() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        host.running(true);
+        host.status("Languages: reading the views and the translations ...");
+        work(() -> {
+            try {
+                LaravelProfile p = LaravelProfile.of(root, info(root));
+                net.microrepair.jrnetbeanspilot.laravel.expert.LangGenerator.Spec current = net.microrepair.jrnetbeanspilot.laravel.expert.LangGenerator.current(p);
+                java.util.Map<String, Integer> views = net.microrepair.jrnetbeanspilot.laravel.expert.LangGenerator.views(p);
+                net.microrepair.jrnetbeanspilot.laravel.expert.LangGenerator.Spec s = onEdt(() -> LangDialog.show(current, views,
+                        wrap -> net.microrepair.jrnetbeanspilot.laravel.expert.LangGenerator.texts(p, wrap)));
+                if (s == null) {
+                    return;
+                }
+                net.microrepair.jrnetbeanspilot.laravel.expert.LangGenerator g = new net.microrepair.jrnetbeanspilot.laravel.expert.LangGenerator(p, s);
+                List<Change> changes = g.generate();
+                String msg = "Languages (no AI): " + String.join(", ", s.locales.values()) + (s.wrap.isEmpty() ? "" : "; texts put in __() in "
+                        + s.wrap.size() + (s.wrap.size() == 1 ? " view" : " views")) + ".";
+                ui(() -> {
+                    host.user("Languages");
+                    if (changes.isEmpty()) {
+                        host.note("Languages: nothing to change.");
+                    } else {
+                        host.result(root, "Languages (no AI)", msg, g.notes, changes, List.of());
+                    }
+                });
+            } catch (Exception ex) {
+                ui(() -> host.note("Languages: " + ex.getMessage()));
+            } finally {
+                ui(() -> host.running(false));
             }
         });
     }
