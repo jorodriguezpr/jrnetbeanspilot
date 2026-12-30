@@ -180,6 +180,21 @@ public final class LaravelFormKit {
      */
     public static Report install(Path root, ProjectInfo pi, String theme, boolean update, ChangeJournal journal, Ide ide)
             throws IOException {
+        return install(root, pi, theme, update, journal, ide, null);
+    }
+
+    /** 0.19.0 (no migrations mode): makes the SQL script written in place of a migration. */
+    public interface SqlScripts {
+        /** The script for the migration (its path and text); throws when it cannot be made. */
+        String script(String migrationRel, String migrationText) throws IOException;
+    }
+
+    /**
+     * Like {@link #install(Path, ProjectInfo, String, boolean, ChangeJournal, Ide)}; with {@code sql} (no migrations
+     * mode) the form_submissions table comes as a SQL script in database/sql/ instead of a migration.
+     */
+    public static Report install(Path root, ProjectInfo pi, String theme, boolean update, ChangeJournal journal, Ide ide,
+            SqlScripts sql) throws IOException {
         Report r = new Report();
         String th = theme == null || theme.isBlank() ? detectTheme(pi) : theme;
         r.theme = th;
@@ -244,12 +259,32 @@ public final class LaravelFormKit {
                 hasMigration = s.anyMatch(p -> p.getFileName().toString().endsWith("_create_form_submissions_table.php"));
             }
         }
+        Path scripts = root.resolve(net.microrepair.jrnetbeanspilot.laravel.expert.NoMigrations.DIR);
+        if (!hasMigration && sql != null && Files.isDirectory(scripts)) {
+            try (Stream<Path> s = Files.list(scripts)) {
+                hasMigration = s.anyMatch(p -> p.getFileName().toString().endsWith("_create_form_submissions_table.sql"));
+            }
+        }
         if (!hasMigration) {
             String name = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy_MM_dd_HHmmss"))
                     + "_create_form_submissions_table.php";
-            write(root, migrations.resolve(name), template("migration.php"), journal, ide);
-            r.written.add("database/migrations/" + name);
-            r.notes.add("Run php artisan migrate to create the form_submissions table.");
+            if (sql == null) {
+                write(root, migrations.resolve(name), template("migration.php"), journal, ide);
+                r.written.add("database/migrations/" + name);
+                r.notes.add("Run php artisan migrate to create the form_submissions table.");
+            } else {
+                String rel = "database/migrations/" + name;
+                String scriptRel = net.microrepair.jrnetbeanspilot.laravel.expert.NoMigrations.scriptPath(rel);
+                try {
+                    write(root, root.resolve(scriptRel), sql.script(rel, template("migration.php")), journal, ide);
+                    r.written.add(scriptRel);
+                    r.notes.add("No migrations mode: run " + scriptRel + " in your SQL tool (or Laravel Tools > Run a SQL "
+                            + "Script) to create the form_submissions table.");
+                } catch (IOException ex) {
+                    r.notes.add("No migrations mode: the SQL script for the form_submissions table could not be made ("
+                            + ex.getMessage() + "); no migration was written either.");
+                }
+            }
         }
 
         // routes/web.php loads routes/dynamic-forms.php

@@ -463,6 +463,46 @@ public final class LaravelMenu {
         }
     }
 
+    @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.NoMigrationsMode")
+    @ActionRegistration(displayName = "No Migrations Mode (SQL Scripts Instead of Migrations)...")
+    @ActionReferences({
+        @ActionReference(path = "Menu/Tools/Laravel Tools", position = 436, separatorBefore = 435),
+        @ActionReference(path = "Menu/Tools/Copilot App", position = 1036, separatorBefore = 1035)
+    })
+    public static final class NoMigrationsMode implements ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            run(t -> t.noMigrationsMode());
+        }
+    }
+
+    @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.RunSqlScript")
+    @ActionRegistration(displayName = "Run a SQL Script on the Database...")
+    @ActionReferences({
+        @ActionReference(path = "Menu/Tools/Laravel Tools", position = 437),
+        @ActionReference(path = "Menu/Tools/Copilot App", position = 1037),
+        @ActionReference(path = "Editors/Popup/Laravel Tools", position = 356, separatorBefore = 355)
+    })
+    public static final class RunSqlScript implements ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            run(t -> t.runSqlScript());
+        }
+    }
+
+    @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.ProtectDatabase")
+    @ActionRegistration(displayName = "Protect My Database (Block Migrate and Wipe Commands)...")
+    @ActionReferences({
+        @ActionReference(path = "Menu/Tools/Laravel Tools", position = 438),
+        @ActionReference(path = "Menu/Tools/Copilot App", position = 1038)
+    })
+    public static final class ProtectDatabase implements ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            run(t -> t.protectDatabase());
+        }
+    }
+
     @ActionID(category = "Tools", id = "net.microrepair.jrnetbeanspilot.laravel.FixLastError")
     @ActionRegistration(displayName = "Fix the Last Laravel Error...")
     @ActionReferences({

@@ -6,6 +6,27 @@
 
 # Changelog
 
+## 0.19.0 - 2026-12-30
+
+- **No migrations mode (SQL scripts instead of migrations)** (Tools → Laravel Tools → No Migrations Mode). For projects whose database is changed by hand with SQL. It adds `DB_NO_MIGRATIONS=true` to the project's `.env`, after you review it.
+  - **What changes:** every tool that makes a migration writes a SQL script in `database/sql/` instead, with the same name. That covers the Table Designer, CRUD, data grids, access, the audit trail, API models, the Visual Builder, form pages, add a field, error fixes and Copilot's answers. The scripts are made when you review the changes; the notes then say to run the script instead of `php artisan migrate`.
+  - **How the SQL is made:** it is the exact SQL of the project's connection. The plugin reads it with Laravel's pretend mode, which runs nothing, and makes or reads no `migrations` table. Names in the migration's own `$connection` are honoured.
+  - **Existence checks:** each statement that adds something checks first that it does not exist. On SQL Server that is `IF OBJECT_ID(...) IS NULL`, `IF COL_LENGTH(...) IS NULL` or a `sys.indexes` check, with one check per added column; scripts start with `SET QUOTED_IDENTIFIER ON` for sqlcmd. PostgreSQL and SQLite use `IF NOT EXISTS`. Statements a database cannot check get a `-- jrpilot:skip-if` line that the Run button honours.
+  - **Destructive statements:** drops, renames, column type changes, the SQL Server statement that removes a column's default, and SQLite's table rebuilds are written as comments (`-- DESTRUCTIVE, NOT RUN`). They never run unless you uncomment them.
+  - **When a migration cannot be turned into SQL:** it stays in the review unticked, with the reason.
+- **Run a SQL Script on the Database...** (menu, the editor's right-click menu, and a button after applying scripts).
+  - **Before it runs:** it shows the connection, driver, database and statement count, and asks.
+  - **How it runs:** each script in one transaction, rolled back on the first error. MySQL's table changes cannot be rolled back, and the dialog says so.
+  - **After a hand edit:** uncommented destructive statements ask a second time.
+- **Protect My Database (Block Migrate and Wipe Commands)...** adds a marked block to `AppServiceProvider::boot()`. The same tool removes it.
+  - **Always blocked:** `migrate:fresh`, `migrate:refresh`, `migrate:reset`, `migrate:rollback` and `db:wipe`, plus `DB::prohibitDestructiveCommands()` on Laravel 11 and later.
+  - **Blocked in no migrations mode:** `migrate` and `migrate:install`.
+- **Tested** against a real Laravel 12 app on SQL Server and SQLite:
+  - **Existing tables are safe:** the scripts ran twice; the new tables and columns were made, while the columns the migration renamed or dropped and their data were left untouched, and no `migrations` table was made.
+  - **Failures roll back:** a failing script left nothing behind.
+  - **Hand runs:** the SQL Server script also ran twice with plain `sqlcmd`.
+  - **The protection held:** the blocked commands stopped with the protection's message and the tables were unchanged.
+
 ## 0.18.0 - 2026-12-28
 
 - **Dashboard Builder...** (Tools → Laravel Tools, or type `make a dashboard`). It needs no AI. The first time, it suggests widgets from the app's models; add, change, order or remove them. Each widget is one of:

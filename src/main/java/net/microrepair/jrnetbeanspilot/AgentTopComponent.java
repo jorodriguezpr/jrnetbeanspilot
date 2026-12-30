@@ -389,8 +389,13 @@ public final class AgentTopComponent extends TopComponent {
             net.microrepair.jrnetbeanspilot.laravel.ChangeJournal.Turn written, List<JComponent> extra) {
         JPanel c = card(new Color(0xd9, 0x48, 0x2b), who);
         c.add(textArea(message, false));
+        boolean noMigrations = net.microrepair.jrnetbeanspilot.laravel.expert.NoMigrations.enabled(root);
+        if (noMigrations && changes.stream().anyMatch(ch -> net.microrepair.jrnetbeanspilot.laravel.expert.NoMigrations.isMigration(ch.path))) {
+            c.add(textArea("- No migrations mode: the migration files are turned into SQL scripts (database/sql/) when you "
+                    + "review; nothing is run on the database.", true));
+        }
         for (String n : notes) {
-            c.add(textArea("- " + n, true));
+            c.add(textArea("- " + (noMigrations ? net.microrepair.jrnetbeanspilot.laravel.expert.NoMigrations.note(n) : n), true));
         }
         JPanel actions = row();
         if (!changes.isEmpty()) {
@@ -1069,6 +1074,25 @@ public final class AgentTopComponent extends TopComponent {
     // ------------------------------------------------------------------ apply, check, fix
 
     private void reviewAndApply(Path root, List<AgentChanges.Item> items, JPanel actions, JButton review, Turn turn) {
+        if (needsSqlScripts(root, items)) {
+            // 0.19.0 no migrations mode: the migrations become SQL scripts first (Laravel's pretend mode runs nothing)
+            review.setEnabled(false);
+            Pilot.status("No migrations mode: making the SQL scripts ...");
+            String php = Settings.phpExe();
+            RP.post(() -> {
+                List<String> problems = toSqlScripts(root, items, php);
+                SwingUtilities.invokeLater(() -> {
+                    sqlConverted.add(items);
+                    review.setEnabled(true);
+                    if (!problems.isEmpty()) {
+                        transcript.add(note(String.join("\n", problems)));
+                        scrollToEnd();
+                    }
+                    reviewAndApply(root, items, actions, review, turn);
+                });
+            });
+            return;
+        }
         for (AgentChanges.Item it : items) {
             if (it.path != null && !it.path.isEmpty() && ctx != null && ctx.root().equals(root)) {
                 it.oldContent = ctx.exists(it.path) ? ctx.readFull(it.path) : null;
@@ -1102,6 +1126,59 @@ public final class AgentTopComponent extends TopComponent {
         });
     }
 
+    /** 0.19.0: the item lists already turned into SQL scripts (each list once). */
+    private final Set<List<AgentChanges.Item>> sqlConverted = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+
+    /** True when the project is in no migrations mode and the changes make new migration files. */
+    private boolean needsSqlScripts(Path root, List<AgentChanges.Item> items) {
+        if (root == null || sqlConverted.contains(items)
+                || !net.microrepair.jrnetbeanspilot.laravel.expert.NoMigrations.enabled(root)) {
+            return false;
+        }
+        return items.stream().anyMatch(it -> newMigration(root, it));
+    }
+
+    static boolean newMigration(Path root, AgentChanges.Item it) {
+        return !it.delete && it.edits == null && it.path != null
+                && net.microrepair.jrnetbeanspilot.laravel.expert.NoMigrations.isMigration(it.path)
+                && !Files.exists(root.resolve(it.path));
+    }
+
+    /**
+     * Replaces each new migration by its SQL script (database/sql/). A migration that cannot be turned into SQL is
+     * kept but unticked, with the reason. Returns the problems to show. Runs off the Swing thread.
+     */
+    static List<String> toSqlScripts(Path root, List<AgentChanges.Item> items, String php) {
+        List<String> problems = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            AgentChanges.Item it = items.get(i);
+            if (!newMigration(root, it)) {
+                continue;
+            }
+            try {
+                net.microrepair.jrnetbeanspilot.laravel.expert.NoMigrations.Translation t =
+                        net.microrepair.jrnetbeanspilot.laravel.expert.NoMigrations.translate(root, php, it.newContent,
+                                new net.microrepair.jrnetbeanspilot.laravel.CommandRunner(), 120);
+                String sqlPath = net.microrepair.jrnetbeanspilot.laravel.expert.NoMigrations.scriptPath(it.path);
+                AgentChanges.Item sql = new AgentChanges.Item(sqlPath,
+                        net.microrepair.jrnetbeanspilot.laravel.expert.NoMigrations.script(it.path, t), "sql", false);
+                sql.selected = it.selected;
+                sql.oldContent = Files.exists(root.resolve(sqlPath)) ? Files.readString(root.resolve(sqlPath)) : null;
+                String why = net.microrepair.jrnetbeanspilot.laravel.expert.NoMigrations.note(it.note);
+                sql.note = (why == null || why.isBlank() ? "" : why + " - ") + "SQL script in place of the migration "
+                        + it.path.substring(it.path.lastIndexOf('/') + 1) + " (no migrations mode; nothing is run on the database)";
+                items.set(i, sql);
+            } catch (Exception ex) {
+                it.selected = false;
+                it.note = "NOT turned into SQL (" + ex.getMessage() + "): left unticked; tick it only if you want this "
+                        + "migration file.";
+                problems.add("No migrations mode: " + it.path + " could not be turned into a SQL script (" + ex.getMessage()
+                        + "). It is left unticked in the review.");
+            }
+        }
+        return problems;
+    }
+
     private void afterApply(Path root, List<AgentChanges.Item> items, AgentChanges.Undo u, List<String> written,
             List<String> problems, String checkpoint, JPanel actions, JButton review, Turn turn) {
         actions.remove(review);
@@ -1129,6 +1206,22 @@ public final class AgentTopComponent extends TopComponent {
                 });
             });
             actions.add(undo, 1);
+            List<Path> scripts = new ArrayList<>();
+            for (String w : written) {
+                if (w.replace('\\', '/').startsWith(net.microrepair.jrnetbeanspilot.laravel.expert.NoMigrations.DIR) && w.endsWith(".sql")) {
+                    scripts.add(root.resolve(w));
+                }
+            }
+            if (!scripts.isEmpty()) {
+                // 0.19.0: run the SQL scripts just written (asks first; one transaction per script)
+                JButton runSql = new JButton("Run the SQL script" + (scripts.size() == 1 ? "" : "s") + " on the database...");
+                runSql.addActionListener(e -> net.microrepair.jrnetbeanspilot.laravel.ui.SqlScriptRun.run(root, Settings.phpExe(),
+                        scripts, text -> {
+                            transcript.add(note(text));
+                            scrollToEnd();
+                        }));
+                actions.add(runSql, 2);
+            }
             String first = u.before.keySet().iterator().next();
             if (items.stream().noneMatch(i -> i.delete && first.equals(i.path))) {
                 AgentChanges.open(root, first);

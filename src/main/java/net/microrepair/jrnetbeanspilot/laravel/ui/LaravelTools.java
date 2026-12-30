@@ -1392,6 +1392,133 @@ public final class LaravelTools {
         });
     }
 
+    // ---------------------------------------------------------------- 0.19.0: no migrations
+
+    /** 0.19.0: turns the no migrations mode of this project on or off (DB_NO_MIGRATIONS in its .env). */
+    public void noMigrationsMode() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        boolean on = net.microrepair.jrnetbeanspilot.laravel.expert.NoMigrations.enabled(root);
+        String text = on
+                ? "No migrations mode is ON for this project (.env: DB_NO_MIGRATIONS=true).\n\n"
+                + "The tools write SQL scripts in database/sql/ instead of migrations.\n\nTurn it off (the tools write migrations again)?"
+                : "No migrations mode: for projects whose database is changed with SQL run by hand.\n\n"
+                + "- Every tool that makes a migration (Table Designer, CRUD, grids, access, audit trail, API models,\n"
+                + "  Visual Builder, form pages, add a field, error fixes, Copilot's answers) writes a SQL script\n"
+                + "  in database/sql/ instead, with the exact SQL of your connection (read with Laravel's pretend\n"
+                + "  mode: nothing is run).\n"
+                + "- The script is safe to run twice: it checks first that each table, column or index does not exist.\n"
+                + "- Anything that drops, renames or changes existing columns or tables is written as comments\n"
+                + "  and is never run unless you remove the comment marks.\n"
+                + "- You run the script in your SQL tool, or with the Run button (it asks first).\n\n"
+                + "It adds DB_NO_MIGRATIONS=true to the project's .env (you review it first). Turn it on?";
+        Object[] options = on ? new Object[] {"Turn it off", "Keep it on"} : new Object[] {"Turn it on", "Cancel"};
+        int a = javax.swing.JOptionPane.showOptionDialog(null, text, "No migrations mode", javax.swing.JOptionPane.DEFAULT_OPTION,
+                javax.swing.JOptionPane.QUESTION_MESSAGE, null, options, options[on ? 1 : 0]);
+        if (a != 0) {
+            return;
+        }
+        try {
+            Change c = net.microrepair.jrnetbeanspilot.laravel.expert.NoMigrations.envChange(root, !on);
+            host.user("No migrations mode " + (on ? "off" : "on"));
+            if (c == null) {
+                host.note("No migrations mode: the .env already says so.");
+                return;
+            }
+            List<String> notes = new ArrayList<>();
+            if (!on) {
+                notes.add("To also block php artisan migrate and the commands that drop tables (migrate:fresh, refresh, reset, "
+                        + "rollback, db:wipe), use Laravel Tools > Protect My Database.");
+                notes.add("If the project caches its config (php artisan config:cache), run php artisan config:clear after "
+                        + "the change.");
+            }
+            host.result(root, "No migrations mode (no AI)", on ? "No migrations mode OFF: the tools write migrations again."
+                    : "No migrations mode ON: the tools write SQL scripts in database/sql/ instead of migrations.", notes,
+                    List.of(c), List.of());
+        } catch (IOException ex) {
+            host.note("No migrations mode: " + ex.getMessage());
+        }
+    }
+
+    /** 0.19.0: runs a SQL script on the project's database (the open .sql file, or one chosen), after asking. */
+    public void runSqlScript() {
+        Path root = laravelRoot();
+        if (root == null) {
+            return;
+        }
+        Path file = null;
+        String open = host.editorRel(root);
+        if (open != null && open.toLowerCase(Locale.ROOT).endsWith(".sql")) {
+            file = root.resolve(open);
+        } else {
+            Path dir = root.resolve(net.microrepair.jrnetbeanspilot.laravel.expert.NoMigrations.DIR);
+            javax.swing.JFileChooser fc = new javax.swing.JFileChooser(Files.isDirectory(dir) ? dir.toFile() : root.toFile());
+            fc.setDialogTitle("Run a SQL script on the database");
+            fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("SQL scripts (*.sql)", "sql"));
+            if (fc.showOpenDialog(null) != javax.swing.JFileChooser.APPROVE_OPTION) {
+                return;
+            }
+            file = fc.getSelectedFile().toPath();
+        }
+        host.user("Run SQL script: " + file.getFileName());
+        SqlScriptRun.run(root, host.php(), List.of(file), host::note);
+    }
+
+    /** 0.19.0: adds (or removes) the guard that blocks the Laravel commands that could delete or change tables. */
+    public void protectDatabase() {
+        Path root = laravelRoot();
+        if (root == null || !idle()) {
+            return;
+        }
+        Path provider = root.resolve(net.microrepair.jrnetbeanspilot.laravel.expert.DbProtect.PROVIDER);
+        boolean installed;
+        try {
+            installed = Files.isRegularFile(provider)
+                    && net.microrepair.jrnetbeanspilot.laravel.expert.DbProtect.installed(Files.readString(provider));
+        } catch (IOException ex) {
+            host.note("Protect my database: " + ex.getMessage());
+            return;
+        }
+        boolean prohibit = net.microrepair.jrnetbeanspilot.laravel.expert.DbProtect.hasProhibit(root);
+        String text = installed
+                ? "The database protection is in app/Providers/AppServiceProvider.php.\n\nRemove it?"
+                : "Protect my database: adds a few lines to app/Providers/AppServiceProvider.php (boot) that make\n"
+                + "Laravel refuse these commands:\n\n"
+                + "- always: migrate:fresh, migrate:refresh, migrate:reset, migrate:rollback, db:wipe\n"
+                + (prohibit ? "  (with Laravel's own DB::prohibitDestructiveCommands() too)\n" : "")
+                + "- while the .env says DB_NO_MIGRATIONS=true (no migrations mode): migrate and migrate:install\n\n"
+                + "The lines are marked and can be removed with this same tool. You review the change first.\n\nAdd it?";
+        Object[] options = installed ? new Object[] {"Remove it", "Keep it"} : new Object[] {"Add it", "Cancel"};
+        int a = javax.swing.JOptionPane.showOptionDialog(null, text, "Protect my database", javax.swing.JOptionPane.DEFAULT_OPTION,
+                javax.swing.JOptionPane.QUESTION_MESSAGE, null, options, options[installed ? 1 : 0]);
+        if (a != 0) {
+            return;
+        }
+        try {
+            Change c = net.microrepair.jrnetbeanspilot.laravel.expert.DbProtect.change(root, !installed);
+            host.user("Protect my database" + (installed ? ": remove" : ""));
+            if (c == null) {
+                host.note("Protect my database: nothing to change.");
+                return;
+            }
+            List<String> notes = new ArrayList<>();
+            if (!installed) {
+                notes.add("Test it: php artisan migrate:fresh must now stop with \"Blocked by the database protection\" (nothing is run).");
+                if (!net.microrepair.jrnetbeanspilot.laravel.expert.NoMigrations.enabled(root)) {
+                    notes.add("Plain php artisan migrate is blocked only in no migrations mode (Laravel Tools > No Migrations Mode).");
+                }
+                notes.add("The check of DB_NO_MIGRATIONS reads the .env: with a cached config (php artisan config:cache) only the "
+                        + "always-blocked commands stay blocked.");
+            }
+            host.result(root, "Protect my database (no AI)", installed ? "Removes the database protection from AppServiceProvider."
+                    : "Blocks the Laravel commands that could delete or change tables.", notes, List.of(c), List.of());
+        } catch (IOException ex) {
+            host.note("Protect my database: " + ex.getMessage());
+        }
+    }
+
     /** 0.18.0: Languages: texts in __(), lang/{locale}.json edited in a table, a language switcher on every page. */
     public void languages() {
         Path root = laravelRoot();
@@ -1968,10 +2095,15 @@ public final class LaravelTools {
             ChangeJournal j = new ChangeJournal(root, () -> false);
             j.begin();
             try {
-                LaravelFormKit.Report r = LaravelFormKit.install(root, pi, theme, false, j, new NbIde());
+                boolean noMigrations = net.microrepair.jrnetbeanspilot.laravel.expert.NoMigrations.enabled(root);
+                String php = host.php();
+                LaravelFormKit.Report r = LaravelFormKit.install(root, pi, theme, false, j, new NbIde(), !noMigrations ? null
+                        : (rel, text) -> net.microrepair.jrnetbeanspilot.laravel.expert.NoMigrations.script(rel,
+                                net.microrepair.jrnetbeanspilot.laravel.expert.NoMigrations.translate(root, php, text, new CommandRunner(), 120)));
                 ChangeJournal.Turn t = j.end();
                 List<String> notes = new ArrayList<>(r.notes);
-                notes.add("Then run php artisan migrate in a terminal and open /forms/<id> (php artisan serve).");
+                notes.add(noMigrations ? "Then create the table with its SQL script and open /forms/<id> (php artisan serve)."
+                        : "Then run php artisan migrate in a terminal and open /forms/<id> (php artisan serve).");
                 String msg = "The form pages (" + r.theme + " look): " + r.written.size() + " file(s) written"
                         + (r.kept.isEmpty() ? "" : ", " + r.kept.size() + " kept because you changed them") + ".";
                 ui(() -> host.written(root, "Form pages", msg, notes, t, List.of()));

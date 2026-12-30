@@ -239,6 +239,24 @@ Three more tools (Tools → Laravel Tools), none of which needs AI:
 - **Changes elsewhere:** a file changed outside its keep blocks is not overwritten; the review says so.
 - **Grid hooks:** each data grid also calls `app/Hooks/{Model}GridHooks.php`, which is written once. Use it to change the rows, the rules, the values saved, what happens after a save, and whether a record may be deleted.
 
+## No migrations mode (SQL scripts) and database protection
+
+For projects whose database is changed with SQL run by hand, not with `php artisan migrate`. Three tools (Tools → Laravel Tools), none of which needs AI:
+
+- **No Migrations Mode (SQL Scripts Instead of Migrations)...** adds `DB_NO_MIGRATIONS=true` to the project's `.env` (you review it first). From then on, every tool that makes a migration writes a SQL script in `database/sql/` instead. That covers Table Designer, CRUD, data grids, access, the audit trail, API models, the Visual Builder, form pages, add a field, error fixes, and Copilot's answers.
+  - **The SQL:** it is exactly what Laravel would run on that connection (SQL Server, MySQL, PostgreSQL or SQLite). The plugin reads it with Laravel's "pretend" mode, which runs nothing on the database and makes no `migrations` table.
+  - **Safe to run twice:** each statement that adds a table, column, index or key checks first that it does not exist. SQL Server uses `OBJECT_ID`, `COL_LENGTH` and `sys.indexes`; PostgreSQL and SQLite use `IF NOT EXISTS`. Statements a database cannot check in SQL get a `-- jrpilot:skip-if` line, which the Run button reads.
+  - **Nothing destructive runs:** a statement that drops, renames or changes an existing table or column is written as comments, under `-- DESTRUCTIVE, NOT RUN`. It runs only if you remove the comment marks.
+  - **A migration that cannot be turned into SQL** is left unticked in the review, with the reason.
+- **Run a SQL Script on the Database...** (also in the editor's right-click menu, and as a button after applying the scripts) runs a `.sql` file on the project's connection.
+  - **Before it runs:** it shows the connection, the database and the statements, and asks. Each script runs in one transaction: if a statement fails, nothing of that script stays (on MySQL, table changes cannot be rolled back; the dialog says so).
+  - **If the script was changed:** statements that drop, rename or change something ask a second time.
+- **Protect My Database (Block Migrate and Wipe Commands)...** adds a marked block to `AppServiceProvider::boot()`. The same tool removes it.
+  - **Always blocked:** `migrate:fresh`, `migrate:refresh`, `migrate:reset`, `migrate:rollback` and `db:wipe`. On Laravel 11 and later it also uses Laravel's own `DB::prohibitDestructiveCommands()`.
+  - **Blocked in no migrations mode:** `migrate` and `migrate:install`. That check reads `.env`, so with a cached config (`php artisan config:cache`) only the always-blocked commands stay blocked.
+
+The plugin itself never runs `migrate` or any command that drops tables. Its own database reads (table structure, query preview) only read, and the query preview is always rolled back.
+
 ## Table designer
 
 **Tools → Laravel Tools → Table Designer (New or Change a Table: Migration, Model)...** (or type `design a new table for products`). It needs no AI.
@@ -250,6 +268,7 @@ Three more tools (Tools → Laravel Tools), none of which needs AI:
   - **New columns:** they can also go to the forms, validation, lists and factory.
   - **Leftovers:** the review lists the places in the code that still use a renamed or removed column.
 - On Laravel 10 or older, changing a column needs `doctrine/dbal` (the review says so).
+- In no migrations mode the migration becomes a SQL script, and removed or renamed columns are written as comments that do not run (see above).
 
 ## Data grid (inline edit, export, import)
 
