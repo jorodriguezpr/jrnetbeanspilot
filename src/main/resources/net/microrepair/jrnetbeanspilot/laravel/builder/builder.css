@@ -262,3 +262,121 @@ textarea { width: 100%; resize: vertical; }
 .pv-tabletools { display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 12px; color: #6b7280; }
 .pv-tabletools span { padding: 1px 8px; border: 1px solid #d1d5db; border-radius: 4px; }
 .tabhead.look-steps span.on, .tabhead.look-accordion span.on { color: #4f46e5; }
+
+/* Object Inspector */
+.insp-head { position: sticky; top: 0; z-index: 2; padding-bottom: 6px; background: #fff; }
+.insp-combo { width: 100%; margin-bottom: 6px; font-size: 12px; }
+.insp-tabs { display: flex; border-bottom: 1px solid #d1d5db; }
+.insp-tabs button { flex: 1; padding: 5px 0; font-size: 12px; background: #f3f4f6; border: 1px solid #d1d5db; border-bottom: 0; border-radius: 4px 4px 0 0; cursor: pointer; }
+.insp-tabs button.on { background: #fff; font-weight: 600; color: #4f46e5; margin-bottom: -1px; }
+.inspector .prop { display: grid; grid-template-columns: 42% 58%; align-items: center; margin: 0; padding: 1px 0; border-bottom: 1px solid #f1f2f4; }
+.inspector .prop > label { padding: 3px 6px 3px 2px; font-size: 12px; color: #374151; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inspector .prop > input, .inspector .prop > select, .inspector .prop > textarea { width: 100%; padding: 2px 5px; font-size: 12px; border: 1px solid transparent; border-radius: 3px; background: #fff; box-sizing: border-box; }
+.inspector .prop > input:hover, .inspector .prop > select:hover, .inspector .prop > textarea:hover { border-color: #d1d5db; }
+.inspector .prop > input:focus, .inspector .prop > select:focus, .inspector .prop > textarea:focus { border-color: #4f46e5; outline: 0; }
+.inspector .prop > textarea { grid-column: 1 / span 2; }
+.inspector .prop.check { grid-template-columns: 1fr; }
+.inspector .prop.check label { font-size: 12px; padding: 3px 2px; }
+.inspector .prop.focus { background: #eef2ff; }
+.inspector .prop .note { display: none; }
+.inspector h4 { margin: 10px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: #6b7280; }
+.insp-help { position: sticky; bottom: 0; min-height: 44px; margin-top: 8px; padding: 6px 8px; font-size: 12px; color: #374151; background: #f9fafb; border-top: 1px solid #d1d5db; }
+.evgrid { font-size: 12px; }
+.evsec { margin: 8px 0 2px; padding: 3px 4px; font-weight: 600; color: #4f46e5; background: #eef2ff; border-radius: 3px; }
+.evrow { display: grid; grid-template-columns: 42% 1fr auto auto; align-items: center; gap: 2px; padding: 3px 2px; border-bottom: 1px solid #f1f2f4; cursor: default; }
+.evrow:hover, .evrow:focus { background: #f5f3ff; outline: 0; }
+.evrow .evname { color: #374151; }
+.evrow .evval { color: #1d4ed8; font-family: ui-monospace, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.evrow .evgo { padding: 0 6px; font-size: 11px; border: 1px solid #d1d5db; border-radius: 3px; background: #fff; cursor: pointer; }
+.evnote { padding: 4px; color: #6b7280; }
+.evmore { margin-top: 10px; font-size: 12px; }
+.evmore summary { cursor: pointer; color: #4f46e5; }
+.pv-datasource { padding: 6px 10px; font-size: 12px; border: 1px dashed #a5b4fc; border-radius: 6px; background: #f5f3ff; }
+.pv-datasource .ic { margin-right: 6px; color: #4f46e5; }
+.pv-navigator { display: inline-flex; align-items: center; gap: 3px; padding: 3px; border: 1px solid #d1d5db; border-radius: 6px; background: #f3f4f6; }
+.pv-navigator span { min-width: 24px; padding: 2px 6px; text-align: center; border: 1px solid #d1d5db; border-radius: 4px; background: #fff; font-size: 12px; }
+.pv-navigator em { padding: 0 8px; font-size: 11px; color: #6b7280; font-style: normal; }
+.pv-grid { width: 100%; font-size: 12px; border-collapse: collapse; }
+.pv-grid th { padding: 3px 6px; text-align: left; background: #f3f4f6; border-bottom: 1px solid #d1d5db; }
+.pv-grid td { padding: 3px 6px; border-bottom: 1px solid #f3f4f6; }
+.pv-grid tr.cur td { background: #eef2ff; }
+.pv-dbtext .lbl { display: block; font-size: 11px; color: #6b7280; }
+.pv-dbtext .val { font-weight: 600; color: #4338ca; }
+.pv-dbimage .box { display: flex; align-items: center; justify-content: center; height: 90px; max-width: 100%; margin-bottom: 4px; color: #6b7280; border: 1px dashed #a5b4fc; border-radius: 6px; background: #f5f3ff; }
+.fieldpick { margin-top: 8px; padding: 6px; font-size: 12px; border: 1px solid #c7d2fe; border-radius: 6px; background: #f8fafc; }
+.fieldpick label { display: block; padding: 1px 0; }
+
+/* compact: smaller palette icons, labels, fields and options (0.22.1) */
+body { font-size: 12.5px; }
+button { padding: 3px 8px; font-size: 12px; }
+select, input[type=text], input:not([type]), input[type=number], textarea { font-size: 12px; padding: 3px 6px; }
+.palette { padding: 6px 8px; }
+.palette h3 { font-size: 9.5px; margin: 9px 0 4px; }
+.palette .items { grid-template-columns: 1fr 1fr 1fr; gap: 3px; }
+.palette .item { padding: 3px 2px; font-size: 10px; line-height: 1.15; border-radius: 4px; }
+.palette .item .ic { font-size: 11px; line-height: 1.1; margin-bottom: 1px; }
+.palette .hint { font-size: 10.5px; }
+.pagebar .title { font-size: 15px; }
+.side .tabs button { padding: 5px; font-size: 12px; }
+.side h4 { font-size: 12px; margin: 3px 0 6px; }
+.prop { margin-bottom: 6px; }
+.prop label { font-size: 11px; }
+.prop.check label { font-size: 11.5px; }
+.prop .note { font-size: 10px; }
+.inspector .prop > label, .inspector .prop.check label { font-size: 11px; }
+.inspector .prop > input, .inspector .prop > select, .inspector .prop > textarea { font-size: 11.5px; padding: 1px 4px; }
+.insp-combo, .insp-tabs button, .evgrid, .insp-help { font-size: 11px; }
+.status { font-size: 11px; }
+.pv label.fl { font-size: 12px; }
+.pv .choice, .pv table, .tabhead span, .pv .alert { font-size: 12px; }
+.pv .help { font-size: 11px; }
+.node > .kind { font-size: 9.5px; }
+
+/* 0.24.0-0.26.0: widgets on the canvas (drawn by jrui; a click selects the part) */
+.pv-widget { pointer-events: none; max-height: 420px; overflow: hidden; }
+.pv-widget .jrui-sched-body { max-height: 300px !important; }
+.pv-rich { padding: 6px 8px; min-height: 40px; border: 1px solid #d1d5db; border-top: 0; background: #fff; font-size: 12px; }
+.pv-range2 { display: flex; align-items: center; gap: 6px; }
+.pv-range2 input { flex: 1; }
+.pv-slider2 { display: flex; align-items: center; gap: 8px; }
+.pv-slider2 .track { position: relative; flex: 1; height: 4px; background: #d1d5db; border-radius: 4px; }
+.pv-slider2 .fill { position: absolute; left: 20%; width: 50%; top: 0; bottom: 0; background: #4f46e5; border-radius: 4px; }
+.pv-slider2 .val { font-size: 11px; color: #6b7280; }
+.splitter-node > .list.boxrow > .node, .list.boxrow > .node { flex: 1 1 0; }
+
+/* 0.27.0: parts in 12 columns (width, offset, space below), and the width grip on each part's right edge */
+.list.gridlist { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 8px; }
+.list.gridlist > .node { box-sizing: border-box; min-width: 0; flex: 0 0 calc(var(--w, 12) * (100% + 8px) / 12 - 8px);
+    margin-left: calc(var(--o, 0) * (100% + 8px) / 12); }
+.list.gridlist > .node.inline-node { display: block; }
+.list.gridlist.resizing { background-image: repeating-linear-gradient(to right, rgba(79, 70, 229, .07) 0,
+    rgba(79, 70, 229, .07) calc((100% + 8px) / 12 - 8px), transparent calc((100% + 8px) / 12 - 8px), transparent calc((100% + 8px) / 12)); }
+.node > .wgrip { position: absolute; top: 4px; bottom: 4px; right: -4px; width: 7px; cursor: ew-resize; display: none;
+    border-radius: 3px; background: var(--accent); opacity: .55; z-index: 3; touch-action: none; }
+.node:hover > .wgrip, .node.sel > .wgrip { display: block; }
+.node > .wgrip:hover { opacity: 1; }
+.node > .wtip { position: absolute; right: 8px; bottom: -10px; z-index: 4; padding: 0 6px; font-size: 10px; line-height: 16px;
+    color: #fff; background: var(--accent); border-radius: 8px; }
+.sechead { margin: 12px 0 4px; padding-top: 6px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em;
+    color: var(--muted); border-top: 1px solid #e5e7eb; }
+
+/* 0.28.0: the page's theme on the canvas (jrtheme.css does the parts; these are the canvas's own shapes) */
+.sheet.jr-theme { background: var(--jr-bg); border-color: var(--jr-border); font-family: var(--jr-font); color: var(--jr-text); }
+.sheet.jr-theme.jr-cards .form-node, .sheet.jr-theme .card-node { background: var(--jr-surface); border: 1px solid var(--jr-border);
+    border-radius: calc(var(--jr-radius) * 1.4); box-shadow: var(--jr-shadow); padding: 14px 16px; margin: 6px 0 12px; }
+.sheet.jr-theme.jr-cards .form-node.sel, .sheet.jr-theme .card-node.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft), var(--jr-shadow); }
+.sheet.jr-theme .ctitle { color: var(--jr-text); font-weight: 600; }
+.sheet.jr-theme .pv label.fl { font-size: 12.5px; }
+.sheet.jr-theme .pv .btn { display: inline-flex; align-items: center; padding: 7px 16px; font-weight: 600; font-size: 13px;
+    border-radius: var(--jr-radius); border: 1px solid var(--jr-field-border); background: var(--jr-surface); color: var(--jr-text); }
+.sheet.jr-theme .pv .btn.primary { background: var(--jr-accent); border-color: var(--jr-accent); color: var(--jr-on-accent);
+    box-shadow: 0 6px 16px -8px var(--jr-accent); }
+.sheet.jr-theme .pv .btn.danger { background: var(--jr-danger); border-color: var(--jr-danger); color: #fff; }
+.sheet.jr-theme .help, .sheet.jr-theme .muted { color: var(--jr-muted); }
+.sheet.jr-theme-dark .node:hover { border-color: #475569; }
+.colorrow { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.colorrow input[type=color] { width: 34px; height: 24px; padding: 0; border: 1px solid #d1d5db; border-radius: 4px; background: none; }
+.colorrow button { font-size: 11px; padding: 2px 6px; }
+.colorrow .swatch { width: 16px; height: 16px; border-radius: 50%; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+/* buttons without a width stay side by side, as on the page (they share one cell there) */
+.list.gridlist > .node.inline-node:not([data-cols]) { flex: 0 0 auto; display: inline-block; margin-right: 6px; }

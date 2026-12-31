@@ -14,6 +14,30 @@ The **Laravel Tools** (experts, generators, Generate from a Database Table, Dupl
 
 It's the NetBeans companion of [JR Copilot Code](https://github.com/jorodriguezpr/jrcopilotcode) (VS Code) and uses the same bridge. It works with both Copilot screens: the work (Microsoft 365) one and the consumer one for personal accounts.
 
+## The Visual Builder
+
+Design Laravel pages by drag and drop, as in a desktop RAD tool. Drop fields and components from the palette, place them in 12 columns, set their properties and events in the Object Inspector, bind them to your models, and pick a theme. **Build page** writes the Blade view, the controller and the routes. You review them before anything is written, and no AI is needed.
+
+![The Visual Builder: palette, canvas and Object Inspector](docs/screenshots/visual-builder.png)
+
+**Place each field where you want it.** Drag a part's right edge and it snaps to the 12 columns:
+
+![Dragging a field's edge to change its width](docs/screenshots/resize-columns.png)
+
+**Pages that look modern from the start.** Every new page gets a theme; pick Modern, Soft, Corporate, Dark or Minimal and your accent color:
+
+| The page you build (Modern) | On a phone |
+| --- | --- |
+| ![A client form in the Modern theme](docs/screenshots/theme-modern.png) | <img src="docs/screenshots/theme-modern-phone.png" alt="The same form on a phone" width="260"> |
+
+![The same form in the Soft, Corporate, Dark and Minimal themes](docs/screenshots/themes.png)
+
+**Dashboards, charts, scheduling and data**, made in the builder and filled from your models:
+
+![A sales dashboard: stat cards, bar, donut, area, gauge and funnel charts](docs/screenshots/page-dashboard.png)
+
+![Team planning: scheduler, Gantt chart, chat, pivot grid, tree list and a data grid](docs/screenshots/page-planning.png)
+
 ## Requirements
 
 - Windows 10 or 11.
@@ -388,7 +412,9 @@ public function listInvoices(Request $request, BillingClient $client, $customer)
   - content: heading, paragraph, message box, table (rows from a model, with pages), submit button, button or link;
   - smart fields: rating stars, slider, money, tags, masked input, searchable dropdown and multi-select, password with a strength meter, image upload with drop zone, Markdown editor, signature pad;
   - layout: accordion, steps (a wizard), collapsible section;
-  - data and display: stat card, progress bar, image, data table with search and sorting, calendar, file manager.
+  - data and display: stat card, progress bar, image, data table with search and sorting, calendar, file manager;
+  - charts and gauges: bar, line, area, pie, donut, funnel, polar (radar), bullet, sparkline, tree map, sankey, circular gauge, bar gauge, linear gauge;
+  - data access: data source, navigator, data form (bound), data grid, bound text, bound image, lookup.
 
   The smart fields and the data and display parts are described in [Visual Builder components](#visual-builder-components).
 - **Change a part**: click it, then use the **Part** tab (label, name, required, placeholder, help, default value, options, more Laravel rules). Double-click a label to rename it on the page.
@@ -469,6 +495,160 @@ public function listInvoices(Request $request, BillingClient $client, $customer)
   **Runs when clicked / sent / changed** links a part to one of the page's functions. The part's id, classes and other HTML attributes can be changed in the Part tab, and they are kept when the page is built again.
 
 The builder never replaces a view or controller it did not make. Open a design again with **Open...**, or by running the builder while its JSON is open in the editor.
+
+## Object Inspector, server events and data access
+
+The right side of the builder is an **Object Inspector**.
+
+| Events of a part (server PHP and browser JavaScript) | Data sources, navigators and bound fields |
+| --- | --- |
+| ![The Events tab of the Object Inspector](docs/screenshots/object-inspector-events.png) | ![Data sources with a navigator and master-detail on the canvas](docs/screenshots/canvas-data-access.png) |
+
+- **The component list** at its top lists every part of the page by name and kind. Choosing one selects it on the page.
+- **Properties** shows the part's properties in a grid: the name on the left, the value on the right. The strip at the bottom says what the property in focus does. Headings, paragraphs and message boxes have an id too, so code can reach them by name.
+- **Events** lists the part's events in two groups:
+  - **Server (PHP)**: **OnClick** for buttons, **OnChange** for fields. Double-click the event (or press **...**) to make its handler, a method of the page's controller named after the part and the event (`raiseClick`, `fruitChange`), and its code opens.
+  - **Browser (JavaScript)**: **jsOnClick**, **jsOnChange**, **jsOnBlur** and the rest. Double-click to make a JavaScript function, or to see the one connected.
+
+**Server events** run on the server through Ajax, without reloading the page. The browser sends the values of the page's fields, and the method changes the page through its parts, by their names:
+
+```php
+$page->total->value = $page->quantity->value * $page->price->value;   // a field's value
+$page->status->text = 'Checked';         // the text of a part
+$page->details->visible = false;         // hide a part (a field with its label)
+$page->save->enabled = false;            // disable a button, a field or a section
+$page->city->options = ['sj' => 'San Juan', 'pr' => 'Ponce'];   // a dropdown's choices
+$page->message('Done.', 'success');      // a message at the corner of the page
+$page->focus('quantity');                // put the cursor in a field
+$page->refresh('customers');             // load a data source's record again
+```
+
+- **Where the code lives:** in the page's controller, inside a `@jrpilot-keep` block, so building the page again keeps it.
+- **Editing it:** in the builder's code window, which writes it into the controller (or keeps it in the design until the page is built), or in NetBeans.
+- **What it can use:** models, validation and anything else Laravel can do.
+- **Taking an event away:** the review notes warn when building removes its code.
+- **Security:** each call carries the page's CSRF token. Without a login in the app, anyone who opens the page can run its events, and the review notes say so.
+
+**Data access** (palette group):
+
+- **Data source**: a model's records, one at a time, in an order you choose. It isn't shown on the page.
+  - **The query:** it's in the page's controller, in a keep block, so you can add a `where` or a scope and it stays when the page is built again.
+- **Bound fields**: a field's **DataSource** and **DataField** properties (the model's column; empty means the field's name). A form's DataSource binds all its fields; choose **None** to keep one out. Passwords and file uploads are never bound.
+- **Navigator**: buttons for **first, prior, next, last, new, save, delete and refresh**, and "3 of 25".
+  - **Saving:** Save checks the fields in the browser first, then saves through Ajax with the fields' Laravel rules. A refused field shows its message under it.
+  - **Changes:** a changed record is marked, and moving away asks first. Delete asks too, and refresh puts back the saved record.
+  - **Opening a record:** `?record=ID` in the page's address opens that record.
+- **Data form (bound)**: a form already bound to a data source, with a navigator and a Save button. A page without a data source gets one.
+- **Add fields for its columns...** (a data source's properties): tick columns of the model's table to get a bound field for each, in the data source's form. The table comes from the database, or from the migrations before the database is read. A foreign key becomes a dropdown of its model.
+- **Data grid**: the data source's records in a table.
+  - **Paging, search and sorting:** done by the server, so large tables are fine. Only the grid's own columns are searched and sorted.
+  - **Following the data source:** clicking a row opens that record in the bound fields and the navigator, and the current record's row is highlighted. Saving, adding and deleting refresh the grid.
+  - **Columns:** set in the Inspector, or **Columns from the model**. `relation.column` shows a related record's column, such as `country.name`.
+  - **Inline editing** (optional): double-click a cell to change it. Only the columns of fields bound to the same data source can change, checked with those fields' Laravel rules.
+- **Bound text**: one column of the current record, as text, number, money or a date, with an optional caption, prefix and suffix.
+- **Bound image**: the picture in a column of the current record: a path on the public disk, or a full address.
+  - **Change picture:** uploads to the public disk (`uploads`) and saves the path in the column. The record must be saved first.
+  - **First time:** run `php artisan storage:link` once; the review notes remind you.
+- **Lookup (another model)**: a searchable dropdown of another model's records (the name shown, the key saved). It can be bound like any field.
+- **Master-detail**: a data source's **Master** property makes it follow another, such as states that follow a country.
+  - **What it shows:** only the master record's rows, and its navigator, fields and grids follow the master as it moves.
+  - **New records:** a new detail record gets the master's key by itself. The key column is the master model's name plus `_id` (`country_id`) unless you set another.
+- **Where they work:** server events, data sources and bound fields work on a page made with Blade and its own controller (not Livewire, a module, a modal or only the view).
+
+## Charts and gauges
+
+![Charts drawn on the builder's canvas](docs/screenshots/canvas-charts.png)
+
+The **Charts and gauges** group adds one **Chart** part, whose **Kind** is one of: bar, line, area, pie, donut, funnel, polar (radar), bullet, sparkline, tree map, sankey, circular gauge, bar gauge or linear gauge. The plugin's library draws them as SVG, with no outside chart library, and the builder draws them on the page as you design.
+
+- **Numbers typed here**: one `label = value` a line, `from > to = value` for a sankey, or one value for a gauge or bullet chart.
+- **Numbers from a model** (worked out by the page's controller with `App\Support\JrBuilder\JrChart`):
+  - **What it measures:** how many records, or the sum, average, smallest or largest of a column.
+  - **Grouped by:** a column (for example status, the largest groups first), or the month or day of a date column over the last months or days. Empty months show as 0.
+  - **Gauges and bullet charts:** one number, with a minimum, a maximum and a target mark.
+  - **Sankey:** flows from one column's values to another's.
+- **Details:** a title, a height, tooltips on every bar and slice, a legend with percentages for pies and bar gauges, and a hidden table of the numbers for screen readers.
+- **Where they work:** typed charts work on any page. Charts from a model need the page's controller (not a modal, or a page read as only its view).
+
+The builder is also more compact: smaller palette icons (three to a row), and smaller labels, fields and options in the top bar and the Inspector.
+
+## Page themes
+
+![The Page tab with the Theme settings, and the canvas in the Dark theme](docs/screenshots/page-themes-dark.png)
+
+New pages start with the **Modern** theme. Change it in **Page > Theme**; the canvas shows it as you design:
+
+- **The themes:**
+  - **Modern:** white cards and indigo.
+  - **Soft:** rounded, violet, with a light gradient.
+  - **Corporate:** navy, square and crisp.
+  - **Dark.**
+  - **Minimal:** no cards, black buttons.
+  - **None:** the app's own look.
+- **Settings:** an **accent color** (a picker and swatches), **corners** (square to very rounded), **spacing** (comfortable or compact) and **forms and sections as cards**.
+- **What gets styled:** the form, labels and the required mark, fields with focus rings, selects, check boxes and radios on one line with their labels, help and error text, buttons, cards, tables and alerts. The builder's components (jrui) take the same accent.
+- **How it is written:** the page gets `<div class="jr-theme jr-theme-modern">` and `public/vendor/jrpilot/jrtheme.css`, linked before the content so it never shows unstyled. It works over Bootstrap, Tailwind or no CSS framework, and before the app's CSS is built. The rest of the app keeps its look.
+- **Your own colors:** change the variables (`--jr-accent`, `--jr-radius`, `--jr-bg`, `--jr-surface`, `--jr-text`...). For a theme of the whole app, use the Style expert.
+
+## Placing parts in 12 columns
+
+Every part has a **Layout (12 columns)** section in its Properties, so a form can be laid out where each field goes:
+
+![The Object Inspector with a field's properties and its Layout section](docs/screenshots/inspector-layout.png)
+
+- **Width**: 1 to 12 columns (12 = the whole row). Parts narrower than the row sit side by side; on phones each takes the whole row. You can also **drag a part's right edge** on the canvas: it snaps to the columns and shows `6 / 12` as you drag.
+- **Empty columns before it**: moves a part to the right, for example a Zip field two columns in.
+- **Space below**: 0 to 5, as Bootstrap's `mb-0` to `mb-5` (Tailwind: `mb-0` to `mb-8`), or as the part has it.
+
+How it is written:
+
+- **Bootstrap:** a `row` with `col-md-N offset-md-N mb-N`.
+- **Tailwind:** a `grid-cols-12` grid with `md:col-span-N`. A small style block written once a page makes it work before `npm run build`, and with no CSS framework.
+- **Reading it back:** Edit code and Open a Blade view read the widths back.
+- **Buttons:** buttons next to each other share the first one's cell.
+
+## Widgets: data management, scheduling, chat, popups, navigation
+
+![The scheduler and the Gantt chart on the builder's canvas](docs/screenshots/canvas-widgets.png)
+
+Six more palette groups add 28 widgets, drawn by the plugin's own library (jrui 1.4.0, no outside library) on the page and on the builder's canvas. Each widget's **Properties** come from one list, so they work the same way:
+
+- **Rows typed here** (one a line, as the Properties say), or **rows from a model**: the page's controller reads them with `App\Support\JrBuilder\JrWidget`. The column boxes list the model's columns.
+- **Changes are saved** (scheduler, Gantt chart, tree list, list, chat): with a model, the widget saves through its own route on the page. Only the columns it shows can change, and dates are checked as dates. The controller method has a keep block, so you can add a `where`, a policy check or more rules.
+
+The groups:
+
+- **Data management:**
+  - **Tree list:** rows with a parent column; open or close, search, sort, and edit a cell or add and delete rows.
+  - **Card view:** a title, subtitle, picture and more columns; search, sort, pages and links.
+  - **Pivot grid:** rows by one column, columns by another, and a count, sum, average, smallest or largest. The **field chooser** lets the user move the fields; there are totals.
+  - **Filter builder:** a data grid option. Conditions joined with and / or, in groups; the server allows only the grid's own columns.
+
+    ![The filter builder of a data grid](docs/screenshots/page-filter-builder.png)
+
+- **Scheduling and chat:**
+  - **Scheduler:** day, week, month and agenda views. Drag to move, drag the bottom edge to change the end, double-click an empty time to add, double-click one to rename or delete.
+  - **Gantt chart:** tasks with a parent, % done and a today line. Drag a bar to move it or its edge to change the end.
+  - **Chat:** messages of a model. New ones come by themselves; a sent message gets the user's name (or Guest), and the user id if you name a column for it.
+- **Buttons and loading:** button group (links, or a choice sent with the form), drop-down button, floating button with actions, load indicator, and a load panel shown while the page works or a form is sent.
+- **Popups:** popup and drawer (they hold other parts), popover, tooltip, action sheet, context menu (on the part above it, the page, or a CSS selector), and a validation summary (the server's errors, and the browser's checks before sending).
+- **Navigation:** menu with submenus, toolbar, multi view (swipe, dots, tabs or arrows), list (search, drag to change the order, saved in a number column), tree view (check boxes sent with the form), tile view and gallery.
+- **More layout:** splitter (drag the bar between panes), scroll view and resizable box.
+
+New field editors, under a field's **Shown as**:
+
+- **HTML editor:** bold, lists, links. The value is HTML: clean it before you show it.
+- **Date range:** sends `from - to`.
+- **Range slider:** two values, sent as `low,high`.
+- **Autocomplete:** suggestions you type in the Properties.
+- **Speech to text:** a microphone button, in browsers that can listen.
+- **Drop-down box:** search and check boxes.
+
+**Bound parts and models:** the column boxes (DataField, a bound text's column, a chart's columns, a data source's order) list the model's columns.
+
+- **Where the columns come from:** the database, the migrations, or, the first time, a read of the database the builder does by itself. When none of these works, they come from the model's `$fillable`.
+- **Models:** a model in a folder under `app/Models` is found, with its `$table`, and the code uses its real class.
+- **New models:** a model made while the builder is open shows when you come back to it.
 
 ## Visual Builder components
 

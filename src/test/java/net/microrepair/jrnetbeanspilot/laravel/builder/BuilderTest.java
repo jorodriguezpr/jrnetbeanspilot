@@ -150,7 +150,7 @@ class BuilderTest {
         String ctl = text(r, "app/Http/Controllers/CustomerIntakeController.php");
         assertTrue(ctl.contains("'first_name' => ['required', 'string', 'max:50'],"), ctl);
         assertTrue(ctl.contains("'status' => ['nullable', Rule::in(['active', 'off'])],"), ctl);
-        assertTrue(ctl.contains("'category_id' => ['nullable', 'exists:categories,id'],"), ctl);
+        assertTrue(ctl.contains("'category_id' => ['nullable', 'exists:App\\\\Models\\\\Category,id'],"), ctl);
         assertTrue(ctl.contains("'interests' => ['nullable', 'array'],") && ctl.contains("'interests.*' => [Rule::in("), ctl);
         assertTrue(ctl.contains("'i_agree' => ['accepted', 'boolean'],"), ctl);
         assertTrue(ctl.contains("use Illuminate\\Validation\\Rule;") && ctl.contains("use App\\Models\\Category;"), ctl);

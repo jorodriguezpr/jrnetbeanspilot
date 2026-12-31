@@ -219,6 +219,18 @@ public final class BuilderServer {
                 case "/builder.css":
                     send(ex, 200, "text/css; charset=utf-8", resource("builder.css"));
                     return;
+                case "/jrui.js":
+                    send(ex, 200, "text/javascript; charset=utf-8", resource("jrui.js"));
+                    return;
+                case "/jrui.css":
+                    send(ex, 200, "text/css; charset=utf-8", resource("jrui.css"));
+                    return;
+                case "/jrtheme.css":
+                    send(ex, 200, "text/css; charset=utf-8", resource("jrtheme.css"));
+                    return;
+                case "/widgets.js":
+                    send(ex, 200, "text/javascript; charset=utf-8", Widgets.script());
+                    return;
                 default:
                     send(ex, 404, "text/plain", "Not found");
             }
@@ -281,6 +293,87 @@ public final class BuilderServer {
         return (Map<String, Object>) d;
     }
 
+    /**
+     * A server event's PHP code. servercode: the code (from the controller's keep block once the page is built, else
+     * kept in the design). serverset: writes it into the controller's block, or into the design when not built yet.
+     */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> serverCode(LaravelProfile p, String call, Map<String, Object> in) throws IOException {
+        Map<String, Object> d = design(in);
+        Design.normalize(d);
+        String id = Json.str(in, "id", "");
+        String event = Json.str(in, "event", "");
+        Map<String, Object> n = null;
+        for (Map<String, Object> x : Design.all(d)) {
+            if (Json.str(x, "id", "").equals(id)) {
+                n = x;
+            }
+        }
+        String method = n == null ? "" : Design.serverOf(n).getOrDefault(event, "");
+        if (method.isEmpty()) {
+            return Json.obj("error", "This part has no server event " + event + " (it may need a page made with Blade).");
+        }
+        String rel = PageWriter.controllerPath(d);
+        Path f = root.resolve(rel);
+        String text = Files.isRegularFile(f) ? host.readText(f) : "";
+        String block = "event-" + method;
+        Map<String, String> keeps = net.microrepair.jrnetbeanspilot.laravel.expert.Regen.keeps(text);
+        boolean built = keeps.containsKey(block);
+        if (call.equals("servercode")) {
+            String code;
+            if (built) {
+                code = dedent(keeps.get(block));
+            } else {
+                String pending = n.get("server_code") instanceof Map ? Json.str((Map<String, Object>) n.get("server_code"), event, "")
+                        : "";
+                code = pending.isBlank() ? dedent(PageWriter.eventTemplate(method)) : pending;
+            }
+            int line = 0;
+            if (built) {
+                String[] lines = text.replace("\r\n", "\n").split("\n", -1);
+                for (int k = 0; k < lines.length; k++) {
+                    if (lines[k].contains("@jrpilot-keep " + block + " begin")) {
+                        line = k + 2;
+                        break;
+                    }
+                }
+            }
+            return Json.obj("method", method, "code", code.stripTrailing(), "file", rel, "built", built, "line", line);
+        }
+        String code = Json.str(in, "code", "").replace("\r\n", "\n");
+        if (built) {
+            String after = net.microrepair.jrnetbeanspilot.laravel.expert.Regen.setKeep(text, block, PageWriter.indentBody(code));
+            if (after == null) {
+                return Json.obj("error", "The block of " + method + " was not found in " + rel + ".");
+            }
+            if (!host.replaceOpen(f, after)) {
+                synchronized (this) {
+                    journal.begin();
+                    journal.file(f);
+                    Files.writeString(f, after);
+                    ChangeJournal.Turn t = journal.end();
+                    if (t != null) {
+                        host.written(root, "Visual Builder: server event " + method + " changed in " + rel + ".", t);
+                    }
+                }
+                return Json.obj("message", "Updated " + method + " in " + rel + " (Undo is in the Laravel Tools window).",
+                        "written", true);
+            }
+            return Json.obj("message", "Updated " + method + " in " + rel + " (it is open in NetBeans: Ctrl+Z there undoes it).",
+                    "written", true);
+        }
+        return Json.obj("message", "The code of " + method + " is kept in the design: Build page writes it into " + rel + ".",
+                "written", false, "code", code);
+    }
+
+    private static String dedent(String code) {
+        StringBuilder b = new StringBuilder();
+        for (String line : code.replace("\r\n", "\n").split("\n", -1)) {
+            b.append(line.startsWith("        ") ? line.substring(8) : line.stripLeading()).append('\n');
+        }
+        return b.toString().stripTrailing() + "\n";
+    }
+
     /** One API call (also used by the tests). */
     Map<String, Object> api(String call, Map<String, Object> in) throws IOException {
         LaravelProfile p = profile();
@@ -289,7 +382,10 @@ public final class BuilderServer {
             case "state":
                 return state(p);
             case "new":
-                return Json.obj("design", Design.blank(Json.str(in, "title", "New page")));
+                Map<String, Object> fresh = Design.blank(Json.str(in, "title", "New page"));
+                fresh.put("theme", "modern");
+                fresh.put("cards", true); // 0.28.0: new pages look modern; Page > Theme > None keeps the app's look
+                return Json.obj("design", fresh);
             case "open": {
                 String name = Design.slug(Json.str(in, "name", ""), "-");
                 Path f = root.resolve("resources/builder/" + name + ".json");
@@ -491,6 +587,11 @@ public final class BuilderServer {
                 }
                 return Json.obj("message", "Updated the code in " + rel + " (it is open in NetBeans: Ctrl+Z there undoes it).");
             }
+            case "servercode":
+            case "serverset":
+                return serverCode(p, call, in);
+            case "columns":
+                return columns(p, Json.str(in, "model", ""));
             case "readdb":
                 DbSchema.read(root, "", host.php(), host.schemaCache(), new CommandRunner(), 120);
                 return state(profile());
@@ -777,6 +878,126 @@ public final class BuilderServer {
         return t;
     }
 
+    // ---------------------------------------------------------------- a model's columns
+
+    /**
+     * The columns of a model's table, for "Add fields for its columns", "Columns from the model" and the column lists
+     * of the bound parts. 0.24.0: finds the model in a folder under app/Models and by its $table, and does not need the
+     * database read first: the cached database, then the migrations, then a read of the database, then the model's
+     * $fillable. Gives the fields (to add to a form) and every column (to choose from, with the key and the times).
+     */
+    private volatile long dbReadFailedAt;
+
+    /** The column that names a model's records in a list: name, title, label... (id when it has none of them). */
+    private static String labelColumn(LaravelProfile p, String model) {
+        java.util.Set<String> cols = new java.util.HashSet<>();
+        String table = ModelFiles.table(p, model);
+        DbSchema db = p.database();
+        if (db != null && db.table(table) != null) {
+            db.table(table).columns.forEach(c -> cols.add(c.name));
+        } else if (ModelFiles.migrationColumns(p, table) != null) {
+            cols.addAll(ModelFiles.migrationColumns(p, table).keySet());
+        } else {
+            cols.addAll(ModelFiles.fillableColumns(p, model).keySet());
+        }
+        for (String c : new String[] {"name", "title", "label", "description", "code", "number", "email"}) {
+            if (cols.contains(c)) {
+                return c;
+            }
+        }
+        return "id";
+    }
+
+    Map<String, Object> columns(LaravelProfile p, String asked) throws IOException {
+        String model = asked.replaceAll("[^A-Za-z0-9_\\\\/]", "");
+        if (model.isEmpty()) {
+            return Json.obj("error", "Choose the data source's model first.");
+        }
+        if (!ModelFiles.exists(p, model)) {
+            return Json.obj("error", "The model " + model + " was not found in app/Models. Make it (Laravel Tools, or the "
+                    + "builder's \"Saves in a new table\"), then choose it again.");
+        }
+        String table = ModelFiles.table(p, model);
+        String from;
+        List<Map<String, Object>> fields;
+        List<Object> all = new ArrayList<>();
+        DbSchema db = p.database();
+        if ((db == null || db.table(table) == null) && ModelFiles.migrationColumns(p, table) == null
+                && System.currentTimeMillis() - dbReadFailedAt > 300_000) {
+            try {
+                db = DbSchema.read(root, "", host.php(), host.schemaCache(), new CommandRunner(), 60);
+                p = p.withDatabase(db);
+            } catch (IOException | RuntimeException e) {
+                db = null; // no PHP, no connection: the model's $fillable below (and no new try for 5 minutes)
+                dbReadFailedAt = System.currentTimeMillis();
+            }
+        }
+        if (db != null && db.table(table) != null) {
+            DbSchema.Table t = db.table(table);
+            table = t.qualified();
+            for (DbSchema.Column c : t.columns) {
+                all.add(Json.obj("name", c.name, "type", c.type));
+            }
+            Map<String, Object> made = fromTable(p, table, false);
+            if (made.containsKey("error")) {
+                return made;
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Object> md = (Map<String, Object>) made.get("design");
+            fields = Design.fields(md);
+            from = "database";
+        } else {
+            Map<String, String> cols = ModelFiles.migrationColumns(p, table);
+            from = "migrations";
+            if (cols == null) {
+                cols = ModelFiles.fillableColumns(p, model);
+                from = "model";
+                if (cols.isEmpty()) {
+                    return Json.obj("error", "The columns of " + model + " (table " + table + ") were not found: no migration "
+                            + "makes the table, the database could not be read and the model has no $fillable. Check the "
+                            + "database settings in .env and use Read database.");
+                }
+            }
+            List<EntitySpec.Field> list = new ArrayList<>();
+            for (Map.Entry<String, String> c : cols.entrySet()) {
+                all.add(Json.obj("name", c.getKey(), "type", c.getValue()));
+                EntitySpec.Field f = new EntitySpec.Field();
+                f.name = c.getKey();
+                f.type = c.getValue();
+                if (f.name.endsWith("_id")) {
+                    f.type = "foreign";
+                    f.references = net.microrepair.jrnetbeanspilot.laravel.expert.Inflector.plural(f.name.substring(0,
+                            f.name.length() - 3));
+                }
+                f.nullable = true;
+                list.add(f);
+            }
+            fields = Design.fields(Design.fromFields(table, list));
+        }
+        List<Object> out = new ArrayList<>();
+        for (Map<String, Object> f : fields) {
+            f.remove("id");
+            f.remove("required"); // the record decides: the builder's rules start loose
+            String fn = Json.str(f, "name", "");
+            String other = ModelFiles.forKey(p, fn.replaceFirst("_id$", ""));
+            Map<String, Object> fs = Design.source(f);
+            if (fs != null && !ModelFiles.exists(p, Json.str(fs, "model", "")) && fn.endsWith("_id") && ModelFiles.exists(p, other)) {
+                // order_item_id guessed as OrderItem: the model that exists (Order_item, order_item) and its label column
+                fs.put("model", other);
+                fs.put("label", labelColumn(p, other));
+            }
+            if (fn.endsWith("_id") && Json.str(f, "type", "").equals("number") && ModelFiles.exists(p, other)) {
+                // a database without foreign keys: customer_id with a Customer model is still a list of customers
+                f.put("type", "select");
+                f.put("source", Json.obj("model", other, "label", labelColumn(p, other), "value", "id"));
+                f.put("options", new ArrayList<>());
+                f.remove("step");
+            }
+            out.add(f);
+        }
+        return Json.obj("table", table, "fields", out, "columns", all, "from", from, "class", ModelFiles.cls(p, model));
+    }
+
     // ---------------------------------------------------------------- from a table
 
     private Map<String, Object> fromTable(LaravelProfile p, String table, boolean read) throws IOException {
@@ -794,7 +1015,7 @@ public final class BuilderServer {
             EntitySpec s = imp.spec(t, "", false);
             Map<String, Object> d = Design.fromFields(net.microrepair.jrnetbeanspilot.laravel.expert.Inflector.label(
                     s.table.replaceFirst("^.*\\.", "")), s.fields);
-            boolean hasModel = p.exists("app/Models/" + s.model + ".php");
+            boolean hasModel = ModelFiles.exists(p, s.model);
             d.put("model", s.model);
             d.put("save", hasModel ? "model" : "none");
             d.put("name", Design.slug(s.model, "-") + "-form");
@@ -827,7 +1048,7 @@ public final class BuilderServer {
         String model = net.microrepair.jrnetbeanspilot.laravel.expert.Inflector.model(table);
         Map<String, Object> d = Design.fromFields(net.microrepair.jrnetbeanspilot.laravel.expert.Inflector.label(table),
                 fields);
-        boolean hasModel = p.exists("app/Models/" + model + ".php");
+        boolean hasModel = ModelFiles.exists(p, model);
         d.put("model", model);
         d.put("save", hasModel ? "model" : "none");
         d.put("name", Design.slug(model, "-") + "-form");

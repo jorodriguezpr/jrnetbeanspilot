@@ -1,0 +1,176 @@
+<?php
+
+namespace App\Support\JrBuilder;
+
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/**
+ * jrbuilder 1.0.0 - the page in a server event of the Visual Builder (JR NetBeans Pilot). Made by the plugin:
+ * building a page again writes this file again, so put your code in the page's controller.
+ *
+ * The browser sends the values of the page's fields with the event. The event reads them and changes the page
+ * through its parts, by their names (a field's name, or the id of any other part):
+ *
+ *     $page->total->value = $page->quantity->value * $page->price->value;   // a field's value
+ *     $page->status->text = 'Checked';         // the text of a part (escaped)
+ *     $page->details->visible = false;         // hide or show a part (a field with its label)
+ *     $page->save->enabled = false;            // disable or enable a button, a field or a section
+ *     $page->agree->checked = true;            // tick a checkbox
+ *     $page->city->options = ['sj' => 'San Juan', 'pr' => 'Ponce'];   // the choices of a dropdown
+ *     $page->message('Done.', 'success');      // a message at the corner of the page (info, success, warning, danger)
+ *     $page->focus('quantity');                // put the cursor in a field
+ *     $page->refresh('customers');             // load the record of a data source again
+ *     return $page->response();
+ */
+class JrPage
+{
+    /** What the event may change on a part. */
+    public const PROPERTIES = ['value', 'text', 'html', 'visible', 'enabled', 'checked', 'readonly', 'options',
+        'addClass', 'removeClass'];
+
+    private array $values;
+
+    private array $controls = [];
+
+    private array $changes = [];
+
+    private array $messages = [];
+
+    private ?string $redirect = null;
+
+    private ?string $focus = null;
+
+    private array $refresh = [];
+
+    /** The part that started the event (its name or id) and the event (click, change...). */
+    public string $sender;
+
+    public string $event;
+
+    public function __construct(array $values, string $sender = '', string $event = '')
+    {
+        $this->values = $values;
+        $this->sender = $sender;
+        $this->event = $event;
+    }
+
+    /** The page of the request a server event received. */
+    public static function from(Request $request): self
+    {
+        return new self($request->except(['_token', '_method', '_jrui_sender', '_jrui_event']),
+            (string) $request->input('_jrui_sender', ''), (string) $request->input('_jrui_event', ''));
+    }
+
+    /** A part by its name: $page->total. */
+    public function __get(string $name): JrControl
+    {
+        return $this->controls[$name] ??= new JrControl($this, $name, $this->values[$name] ?? null);
+    }
+
+    /** A field's value as the browser sent it (or the value set in this event). */
+    public function value(string $name, mixed $default = null): mixed
+    {
+        return $this->values[$name] ?? $default;
+    }
+
+    /** Every value the browser sent. */
+    public function values(): array
+    {
+        return $this->values;
+    }
+
+    /** Changes a property of a part (the same as $page->name->property = value). */
+    public function set(string $name, string $property, mixed $value): static
+    {
+        if (! in_array($property, self::PROPERTIES, true)) {
+            throw new \InvalidArgumentException("A page part has no property $property.");
+        }
+        if ($property === 'options') {
+            $list = [];
+            foreach ((array) $value as $k => $v) {
+                $list[] = is_array($v) ? [(string) ($v[0] ?? ''), (string) ($v[1] ?? $v[0] ?? '')] : [(string) $k, (string) $v];
+            }
+            $value = $list;
+        }
+        if ($property === 'value') {
+            $this->values[$name] = $value;
+        }
+        $this->changes[] = ['name' => $name, 'prop' => $property, 'value' => $value];
+
+        return $this;
+    }
+
+    public function message(string $text, string $kind = 'info'): static
+    {
+        $this->messages[] = ['text' => $text, 'kind' => in_array($kind, ['info', 'success', 'warning', 'danger'], true) ? $kind : 'info'];
+
+        return $this;
+    }
+
+    public function focus(string $name): static
+    {
+        $this->focus = $name;
+
+        return $this;
+    }
+
+    /** Opens another address after the event (a path of the app or a full address). */
+    public function redirect(string $url): static
+    {
+        $this->redirect = $url;
+
+        return $this;
+    }
+
+    /** Loads the current record of a data source again (after the event changed it in the database). */
+    public function refresh(string $source): static
+    {
+        $this->refresh[] = $source;
+
+        return $this;
+    }
+
+    /** The answer for the browser: it makes the changes on the page. */
+    public function response(): JsonResponse
+    {
+        return response()->json(array_filter([
+            'changes' => $this->changes,
+            'messages' => $this->messages,
+            'focus' => $this->focus,
+            'redirect' => $this->redirect,
+            'refresh' => $this->refresh,
+        ], fn ($v) => $v !== null && $v !== []));
+    }
+}
+
+/** A part of the page in a server event: read ->value, set ->value, ->text, ->visible ... */
+class JrControl
+{
+    public function __construct(private JrPage $page, public string $name, private mixed $current)
+    {
+    }
+
+    public function __get(string $property): mixed
+    {
+        return $property === 'value' ? $this->current : null;
+    }
+
+    public function __set(string $property, mixed $value): void
+    {
+        $this->page->set($this->name, $property, $value);
+        if ($property === 'value') {
+            $this->current = $value;
+        }
+    }
+
+    public function __isset(string $property): bool
+    {
+        return $property === 'value' && $this->current !== null;
+    }
+
+    public function __toString(): string
+    {
+        return is_array($this->current) ? implode(', ', $this->current) : (string) $this->current;
+    }
+}

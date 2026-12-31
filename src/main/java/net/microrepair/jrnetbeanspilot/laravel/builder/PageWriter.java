@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -32,6 +33,7 @@ import net.microrepair.jrnetbeanspilot.laravel.expert.CrudGenerator;
 import net.microrepair.jrnetbeanspilot.laravel.expert.EntitySpec;
 import net.microrepair.jrnetbeanspilot.laravel.expert.Inflector;
 import net.microrepair.jrnetbeanspilot.laravel.expert.LaravelProfile;
+import net.microrepair.jrnetbeanspilot.laravel.expert.Regen;
 
 /**
  * The files of a builder design, by its kind:
@@ -242,8 +244,10 @@ public final class PageWriter {
             out.put(viewPath(d), new Output(bw.page(d), "The page"));
             if (!onlyView(d)) {
                 Map<String, String[]> data = new LinkedHashMap<>(bw.data());
-                out.put(controllerPath(d), new Output(controller(d, data, false), "Shows the page and checks"
-                        + (saves(d) ? " and saves" : "") + " what the form sends"));
+                String made = Regen.mergeKeeps(controller(d, data, false), p.read(controllerPath(d)), null);
+                out.put(controllerPath(d), new Output(made, "Shows the page and checks" + (saves(d) ? " and saves" : "")
+                        + " what the form sends" + (Design.serverEvents(d).isEmpty() ? "" : "; its server events")
+                        + (Design.dataSources(d).isEmpty() ? "" : "; its data sources")));
             }
         }
         out.putAll(apiOut);
@@ -252,12 +256,36 @@ public final class PageWriter {
         return out;
     }
 
-    /** The jrui script and look, copied into the app when a part uses them. */
+    /** The jrui script and look, copied into the app when a part uses them (and the PHP helpers of events and data). */
     private static void jrui(Map<String, Object> d, Map<String, Output> out) {
+        if (!Design.theme(d).isEmpty()) {
+            try {
+                out.put("public/vendor/jrpilot/jrtheme.css", new Output(BuilderServer.resource("jrtheme.css"), "The page's theme ("
+                        + Design.theme(d) + "): the look of its form, fields, buttons and tables"));
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        }
         if (!BladeWriter.needsJrui(d)) {
             return;
         }
         try {
+            if (!Design.serverEvents(d).isEmpty()) {
+                out.put("app/Support/JrBuilder/JrPage.php", new Output(BuilderServer.resource("JrPage.php.txt"), "The page in a "
+                        + "server event: read the fields, change the parts ($page->total->value = 12)"));
+            }
+            if (Design.all(d).stream().anyMatch(Widgets::fromModel)) {
+                out.put("app/Support/JrBuilder/JrWidget.php", new Output(BuilderServer.resource("JrWidget.php.txt"), "Widgets: "
+                        + "the rows of a model, and the changes they save (only their columns)"));
+            }
+            if (Design.all(d).stream().anyMatch(n -> Design.type(n).equals("chart") && BladeWriter.chartExpr(n) != null)) {
+                out.put("app/Support/JrBuilder/JrChart.php", new Output(BuilderServer.resource("JrChart.php.txt"), "Charts: "
+                        + "counts and sums of a model by a column, or by month or day"));
+            }
+            if (!Design.dataSources(d).isEmpty()) {
+                out.put("app/Support/JrBuilder/JrData.php", new Output(BuilderServer.resource("JrData.php.txt"), "Data sources: "
+                        + "one record at a time for the bound fields and the navigator"));
+            }
             out.put("public/vendor/jrpilot/jrui.js", new Output(BuilderServer.resource("jrui.js"), "The builder's "
                     + "components (jrui " + BladeWriter.JRUI_VERSION + "): stars, sliders, searchable lists, steps, calendar, "
                     + "file manager..."));
@@ -273,7 +301,19 @@ public final class PageWriter {
     }
 
     /** All the changes (normalizes {@code d} first). */
+    /** The project of the page being built (for the static rule writers: a model's real class). */
+    private static final ThreadLocal<LaravelProfile> BUILDING = new ThreadLocal<>();
+
     public Result build(Map<String, Object> d, String css) {
+        BUILDING.set(p);
+        try {
+            return buildPage(d, css);
+        } finally {
+            BUILDING.remove();
+        }
+    }
+
+    private Result buildPage(Map<String, Object> d, String css) {
         Result r = new Result();
         r.warnings.addAll(Design.normalize(d));
         String name = Json.str(d, "name", "");
@@ -289,7 +329,8 @@ public final class PageWriter {
         for (String path : files.keySet()) {
             if (!blocked.isEmpty() || views.contains(path) || path.equals(designPath(d)) || path.startsWith("docs/openapi/")
                     || !path.endsWith(".php") || path.contains("/Api/") || path.contains("/Resources/")
-                    || path.contains("/Requests/") || path.startsWith("tests/")) {
+                    || path.contains("/Requests/") || path.startsWith("tests/")
+                    || path.startsWith("app/Support/JrBuilder/")) { // shared by every builder page
                 continue;
             }
             String before = p.read(path);
@@ -343,6 +384,25 @@ public final class PageWriter {
         if (livewire(d)) {
             r.notes.addAll(new LivewireWriter(p, "").notes(d));
         }
+        if (!onlyView(d) && kind.equals("page")) {
+            List<String> lost = new ArrayList<>();
+            Regen.mergeKeeps(controller(d, new LinkedHashMap<>(), false), p.read(ctlPath), lost);
+            for (String k : lost) {
+                r.notes.add("The controller's block " + k + " had code, and the design no longer has its "
+                        + (k.startsWith("event-") ? "server event" : "data source") + ": building the page removes that code "
+                        + "(NetBeans' local history still has it).");
+            }
+        }
+        if (Design.all(d).stream().anyMatch(n -> Design.type(n).equals("dbimage"))
+                && !java.nio.file.Files.exists(p.root.resolve("public/storage"))) {
+            r.notes.add("Bound images show files of the public disk: run php artisan storage:link once, so public/storage "
+                    + "points to storage/app/public.");
+        }
+        if (!Design.serverEvents(d).isEmpty() || !Design.dataSources(d).isEmpty()) {
+            r.notes.add("Server events and data sources answer the page through Ajax" + (p.auth ? " (for logged-in users)"
+                    : ": the app has no login, so anyone who opens the page can run them") + ". Their code is in "
+                    + ctlPath + ", in @jrpilot-keep blocks that building the page again keeps.");
+        }
         if (!Design.fileManagers(d).isEmpty()) {
             r.notes.add("The file manager keeps its files in storage/app/jrfiles (" + (p.auth ? "only logged-in users reach "
                     + "them" : "the app has no login: ANYONE who opens the page can upload, download and delete them. Add a "
@@ -355,7 +415,7 @@ public final class PageWriter {
         }
         if (!onlyView(d)) {
             for (String model : usedModels(d)) {
-                if (!p.exists("app/Models/" + model + ".php") && r.changes.stream().noneMatch(c -> c.path.equals(
+                if (!ModelFiles.exists(p, model) && r.changes.stream().noneMatch(c -> c.path.equals(
                         "app/Models/" + model + ".php"))) {
                     r.notes.add("The page uses the model " + model + ", which is not in app/Models yet.");
                 }
@@ -397,7 +457,8 @@ public final class PageWriter {
             if (src != null) {
                 out.add(Json.str(src, "model", ""));
             }
-            if (Design.type(n).equals("table") && !Json.str(n, "model", "").isEmpty()) {
+            if ((Design.type(n).equals("table") || Design.type(n).equals("datasource") || Design.type(n).equals("chart")
+                    && Json.str(n, "data", "").equals("model") || Widgets.fromModel(n)) && !Json.str(n, "model", "").isEmpty()) {
                 out.add(Json.str(n, "model", ""));
             }
         }
@@ -422,10 +483,10 @@ public final class PageWriter {
         return p.flashInLayout.isEmpty() ? "success" : p.flashInLayout;
     }
 
-    private static String vars(Map<String, String[]> data, Set<String> uses, String pad) {
+    private String vars(Map<String, String[]> data, Set<String> uses, String pad) {
         StringBuilder vars = new StringBuilder();
         for (Map.Entry<String, String[]> e : data.entrySet()) {
-            uses.add("App\\Models\\" + e.getValue()[1]);
+            uses.add(ModelFiles.cls(p, e.getValue()[1]));
             vars.append(pad).append("'").append(e.getKey()).append("' => ").append(e.getValue()[0]).append(",\n");
         }
         return vars.toString();
@@ -462,7 +523,7 @@ public final class PageWriter {
                         .append(l[0]).append("']);\n");
             }
             if (saves) {
-                uses.add("App\\Models\\" + model);
+                uses.add(ModelFiles.cls(p, model));
                 m.append("        ").append(lines.isEmpty() ? "" : "$record = ").append(model).append("::create($data);\n");
                 for (String[] l : lines) {
                     m.append("        $record->").append(l[2]).append("()->createMany($").append(l[1]).append(");\n");
@@ -479,8 +540,258 @@ public final class PageWriter {
         }
         if (!modal) {
             m.append(fileMethods(d, uses));
+            m.append(eventMethods(d, uses));
+            m.append(dataMethods(d, uses));
+            m.append(widgetMethods(d, uses));
         }
         return header(d, uses) + m + "}\n";
+    }
+
+    /** The widgets that save their changes (a model, Changes are saved; a chat always). */
+    static List<Map<String, Object>> savingWidgets(Map<String, Object> d) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> n : Design.all(d)) {
+            if (Widgets.saves(n)) {
+                out.add(n);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 0.24.0: one method a saving widget: the change goes through JrWidget::save, which allows only the columns the widget
+     * shows (and checks the dates). The call is in a keep block: add a where, a policy check, more rules.
+     */
+    String widgetMethods(Map<String, Object> d, Set<String> uses) {
+        List<Map<String, Object>> list = savingWidgets(d);
+        if (list.isEmpty()) {
+            return "";
+        }
+        uses.add("Illuminate\\Http\\JsonResponse");
+        StringBuilder m = new StringBuilder();
+        for (Map<String, Object> n : list) {
+            String wn = Json.str(n, "wname", "");
+            String method = "w" + Character.toUpperCase(wn.charAt(0)) + wn.substring(1);
+            String model = Json.str(n, "model", "");
+            uses.add(ModelFiles.cls(p, model));
+            StringBuilder opts = new StringBuilder();
+            String t = Design.type(n);
+            if (t.equals("chat")) {
+                opts.append(", ['create' => true, 'update' => false, 'text' => '").append(Json.str(n, "text", "")).append("'");
+                if (!Json.str(n, "author", "").isEmpty()) {
+                    opts.append(", 'author' => '").append(Json.str(n, "author", "")).append("'");
+                }
+                if (!Json.str(n, "user", "").isEmpty()) {
+                    opts.append(", 'user' => '").append(Json.str(n, "user", "")).append("'");
+                }
+                opts.append(", 'columns' => ").append(list(Widgets.columnsOf(n))).append("]");
+            } else {
+                opts.append(", ['create' => ").append(t.equals("scheduler") || t.equals("treelist") ? "true" : "false")
+                        .append(", 'delete' => ").append(t.equals("scheduler") || t.equals("treelist") ? "true" : "false");
+                if (!Widgets.dates(n).isEmpty()) {
+                    opts.append(", 'dates' => ").append(list(Widgets.dates(n)));
+                }
+                if (t.equals("treelist") && !Json.str(n, "parent", "").isEmpty()) {
+                    opts.append(", 'parent' => '").append(Json.str(n, "parent", "")).append("'");
+                }
+                opts.append(", 'columns' => ").append(list(Widgets.columnsOf(n))).append("]");
+            }
+            m.append("\n    /**\n     * The ").append(Widgets.of(n).title.toLowerCase(Locale.ROOT)).append(" ").append(wn)
+                    .append(": saves its changes (only these columns).\n     */\n    public function ").append(method)
+                    .append("(Request $request): JsonResponse\n    {\n        // @jrpilot-keep w-").append(wn).append(" begin\n")
+                    .append("        return \\App\\Support\\JrBuilder\\JrWidget::save($request, ").append(model).append("::query(), ")
+                    .append(list(Widgets.changes(n))).append(opts).append(");\n")
+                    .append("        // @jrpilot-keep w-").append(wn).append(" end\n    }\n");
+        }
+        return m.toString();
+    }
+
+    private static String list(List<String> cols) {
+        StringBuilder b = new StringBuilder("[");
+        for (int i = 0; i < cols.size(); i++) {
+            b.append(i == 0 ? "" : ", ").append('\'').append(cols.get(i)).append('\'');
+        }
+        return b.append(']').toString();
+    }
+
+    /** The first lines of a new server event: what it can read and change. */
+    static String eventTemplate(String method) {
+        return "        // Read the page's fields: $page->quantity->value (by the field's name)\n"
+                + "        // Change the page: $page->total->value = 12; $page->status->text = 'Done'; $page->details->visible = false;\n"
+                + "        $page->message('" + method + " ran on the server.', 'info');\n";
+    }
+
+    /** The keep block's lines of a server event's code (indented as in the method). */
+    static String indentBody(String code) {
+        StringBuilder b = new StringBuilder();
+        for (String line : code.replace("\r\n", "\n").stripTrailing().split("\n", -1)) {
+            b.append(line.isBlank() ? "" : "        " + line).append('\n');
+        }
+        return b.toString();
+    }
+
+    /**
+     * Server events: a method each, called by jrui with the values of the page's fields. Its code is in a keep block,
+     * so building the page again keeps it.
+     */
+    @SuppressWarnings("unchecked")
+    static String eventMethods(Map<String, Object> d, Set<String> uses) {
+        List<Object[]> evs = Design.serverEvents(d);
+        if (evs.isEmpty()) {
+            return "";
+        }
+        uses.add("Illuminate\\Http\\JsonResponse");
+        uses.add("App\\Support\\JrBuilder\\JrPage");
+        StringBuilder m = new StringBuilder();
+        for (Object[] e : evs) {
+            Map<String, Object> n = (Map<String, Object>) e[0];
+            String event = (String) e[1];
+            String method = (String) e[2];
+            String who = Json.str(n, "name", "").isEmpty() ? Json.str(n, "text", Json.str(n, "label", Design.type(n)))
+                    : Json.str(n, "name", "");
+            String pending = n.get("server_code") instanceof Map ? Json.str((Map<String, Object>) n.get("server_code"), event, "")
+                    : "";
+            m.append("\n    /**\n     * Server event: ").append(event).append(" of ").append(Design.type(n)).append(" ")
+                    .append(BladeWriter.php(who).replace("*/", "* /")).append(".\n     */\n    public function ").append(method)
+                    .append("(Request $request): JsonResponse\n    {\n        $page = JrPage::from($request);\n")
+                    .append("        // @jrpilot-keep event-").append(method).append(" begin\n")
+                    .append(pending.isBlank() ? eventTemplate(method) : indentBody(pending))
+                    .append("        // @jrpilot-keep event-").append(method).append(" end\n\n        return $page->response();\n    }\n");
+        }
+        return m.toString();
+    }
+
+    /** Data sources: the query (a keep block), and a record, save and delete for the navigator. */
+    String dataMethods(Map<String, Object> d, Set<String> uses) {
+        List<Map<String, Object>> sources = Design.dataSources(d);
+        if (sources.isEmpty()) {
+            return "";
+        }
+        Map<Map<String, Object>, String[]> bound = Design.bindings(d);
+        uses.add("Illuminate\\Http\\JsonResponse");
+        uses.add("Illuminate\\Database\\Eloquent\\Builder");
+        uses.add("App\\Support\\JrBuilder\\JrData");
+        StringBuilder m = new StringBuilder();
+        for (Map<String, Object> s : sources) {
+            String name = Json.str(s, "name", "records");
+            String model = Json.str(s, "model", "");
+            if (model.isEmpty()) {
+                continue;
+            }
+            uses.add(ModelFiles.cls(p, model));
+            List<Map<String, Object>> fields = new ArrayList<>();
+            StringBuilder map = new StringBuilder();
+            for (Map.Entry<Map<String, Object>, String[]> b : bound.entrySet()) {
+                if (b.getValue()[0].equals(name)) {
+                    fields.add(b.getKey());
+                }
+            }
+            fields.sort(java.util.Comparator.comparingInt(f -> Design.all(d).indexOf(f)));
+            Set<String> keys = new LinkedHashSet<>();
+            for (Map<String, Object> f : fields) {
+                keys.add(Json.str(f, "name", ""));
+                map.append(map.length() == 0 ? "" : ", ").append("'").append(Json.str(f, "name", "")).append("' => '")
+                        .append(bound.get(f)[1]).append("'");
+            }
+            // the columns the grids, texts and images show (read, never saved: they are not checked fields)
+            List<String> shown = Design.shownColumns(d, name);
+            for (String c : shown) {
+                if (keys.add(c)) {
+                    map.append(map.length() == 0 ? "" : ", ").append("'").append(c).append("' => '").append(c).append("'");
+                }
+            }
+            String validate = validate(fields, false, uses);
+            String master = Json.str(s, "master", "");
+            List<String> gridCols = new ArrayList<>();
+            boolean edit = false;
+            List<String> images = new ArrayList<>();
+            for (Map<String, Object> x : Design.all(d)) {
+                if (!Json.str(x, "source", "").equals(name)) {
+                    continue;
+                }
+                if (Design.type(x).equals("datagrid")) {
+                    for (Object o : x.get("columns") instanceof List ? (List<?>) x.get("columns") : List.of()) {
+                        String f = Json.str((Map<String, Object>) o, "field", "");
+                        if (!gridCols.contains(f)) {
+                            gridCols.add(f);
+                        }
+                    }
+                    edit |= Json.bool(x, "edit", false);
+                }
+                if (Design.type(x).equals("dbimage") && Json.bool(x, "upload", true) && !Json.str(x, "column", "").isEmpty()
+                        && !images.contains(Json.str(x, "column", ""))) {
+                    images.add(Json.str(x, "column", ""));
+                }
+            }
+            // a grid's cell can change the bound fields it shows, with their rules
+            StringBuilder cellRules = new StringBuilder();
+            if (edit) {
+                for (Map<String, Object> f : fields) {
+                    if (gridCols.contains(bound.get(f)[1]) && Design.GRID_EDIT.contains(Design.type(f))) {
+                        for (String[] x : rules(f, true)) {
+                            if (x[0].equals(Json.str(f, "name", ""))) {
+                                cellRules.append("            '").append(x[0]).append("' => [").append(x[1]).append("],\n");
+                                if (x[1].contains("Rule::")) {
+                                    uses.add("Illuminate\\Validation\\Rule");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            m.append("\n    /**\n     * Data source ").append(name).append(": the records of ").append(model)
+                    .append(" its navigator moves through. Change the query here (a where, a scope...): it is kept.\n     */\n")
+                    .append("    private function ").append(name).append("Query(): Builder\n    {\n")
+                    .append("        // @jrpilot-keep data-").append(name).append(" begin\n        return ").append(model)
+                    .append("::query();\n        // @jrpilot-keep data-").append(name).append(" end\n    }\n")
+                    .append("\n    private function ").append(name).append("Data(Request $request): JrData\n    {\n        return JrData::of($this->")
+                    .append(name).append("Query(), [").append(map).append("], '").append(Json.str(s, "order", "")).append("', '")
+                    .append(Json.str(s, "dir", "asc")).append("')").append(master.isEmpty() ? "" : "\n            ->master('"
+                    + Json.str(s, "master_key", "") + "', $request->input('_jrui_master'))").append(";")
+                    .append(master.isEmpty() ? "" : " // only the records of the " + master + " record shown").append("\n    }\n")
+                    .append("\n    /**\n     * Data source ").append(name).append(": a record (first, prior, next, last or by id).\n     */\n")
+                    .append("    public function ").append(name).append("Record(Request $request): JsonResponse\n    {\n")
+                    .append("        return $this->").append(name).append("Data($request)->record($request);\n    }\n")
+                    .append("\n    /**\n     * Data source ").append(name).append(": check and save the record (new when it has no id).\n     */\n")
+                    .append("    public function ").append(name).append("Save(Request $request): JsonResponse\n    {\n")
+                    .append(validate).append("\n        return $this->").append(name).append("Data($request)->save($request, $data);\n    }\n")
+                    .append("\n    /**\n     * Data source ").append(name).append(": delete the record.\n     */\n")
+                    .append("    public function ").append(name).append("Delete(Request $request): JsonResponse\n    {\n")
+                    .append("        return $this->").append(name).append("Data($request)->delete($request);\n    }\n");
+            if (!gridCols.isEmpty()) {
+                StringBuilder cols = new StringBuilder();
+                for (String c : gridCols) {
+                    cols.append(cols.length() == 0 ? "" : ", ").append("'").append(c).append("'");
+                }
+                m.append("\n    /**\n     * Data source ").append(name).append(": a page of rows for its data grid (search and sorting by "
+                        + "these columns only).\n     */\n    public function ").append(name).append("List(Request $request): JsonResponse\n"
+                        + "    {\n        return $this->").append(name).append("Data($request)->list($request, [").append(cols)
+                        .append("]);\n    }\n");
+            }
+            if (cellRules.length() > 0) {
+                m.append("\n    /**\n     * Data source ").append(name).append(": one cell changed in its data grid, checked with "
+                        + "the field's rules.\n     */\n    public function ").append(name).append("Cell(Request $request): JsonResponse\n"
+                        + "    {\n        $rules = [\n").append(cellRules).append("        ];\n"
+                        + "        $field = (string) $request->input('field');\n"
+                        + "        abort_unless(isset($rules[$field]), 422, 'This column cannot be changed here.');\n"
+                        + "        $data = $request->validate(['value' => $rules[$field]], [], ['value' => str_replace('_', ' ', $field)]);\n\n"
+                        + "        return $this->").append(name).append("Data($request)->saveOne($request, $field, $data['value']);\n    }\n");
+            }
+            if (!images.isEmpty()) {
+                uses.add("Illuminate\\Validation\\Rule");
+                StringBuilder ic = new StringBuilder();
+                for (String c : images) {
+                    ic.append(ic.length() == 0 ? "" : ", ").append("'").append(c).append("'");
+                }
+                m.append("\n    /**\n     * Data source ").append(name).append(": a new picture for a bound image (stored on the "
+                        + "public disk, in uploads).\n     */\n    public function ").append(name).append("Image(Request $request): JsonResponse\n"
+                        + "    {\n        $request->validate([\n            'column' => ['required', Rule::in([").append(ic)
+                        .append("])],\n            'file' => ['required', 'image', 'max:4096'],\n        ]);\n\n"
+                        + "        return $this->").append(name).append("Data($request)->image($request, (string) $request->input('column'),\n"
+                        + "            $request->file('file')->store('uploads', 'public'));\n    }\n");
+            }
+        }
+        return m.toString();
     }
 
     /** Words that must not end an uploaded file's name (they could run on a server set up for them). */
@@ -570,7 +881,7 @@ public final class PageWriter {
         List<Map<String, Object>> forms = Design.forms(d);
         List<Map<String, Object>> fields = Design.fields(forms.isEmpty() ? d : forms.get(0));
         Map<String, Object> form = forms.isEmpty() ? d : forms.get(0);
-        Set<String> uses = new LinkedHashSet<>(List.of("App\\Models\\" + model, "Illuminate\\Http\\RedirectResponse",
+        Set<String> uses = new LinkedHashSet<>(List.of(ModelFiles.cls(p, model), "Illuminate\\Http\\RedirectResponse",
                 "Illuminate\\Http\\Request", "Illuminate\\View\\View"));
         String one = Inflector.label(Inflector.snake(model)).toLowerCase();
         StringBuilder m = new StringBuilder();
@@ -836,7 +1147,12 @@ public final class PageWriter {
     /** Rule::in([...]) of the options, or 'exists:table,column' of the model, or null. */
     private static String in(Map<String, Object> f, Map<String, Object> src) {
         if (src != null) {
-            return "'exists:" + Inflector.table(Json.str(src, "model", "")) + "," + Json.str(src, "value", "id") + "'";
+            // the model's class, not a table guessed from its name: Laravel uses the model's own $table and connection
+            // (tbl_customer with $table = 'tbl_customer' is not "tbl_customers")
+            String model = Json.str(src, "model", "");
+            LaravelProfile cp = BUILDING.get();
+            String cls = cp != null ? ModelFiles.cls(cp, model) : "App\\Models\\" + model;
+            return "'exists:" + cls.replace("\\", "\\\\") + "," + Json.str(src, "value", "id") + "'";
         }
         List<Map<String, Object>> opts = Design.options(f);
         if (opts.isEmpty()) {
@@ -871,7 +1187,7 @@ public final class PageWriter {
             case "select": case "radio":
                 if (src != null) {
                     c.type = "foreign";
-                    c.references = Inflector.table(Json.str(src, "model", ""));
+                    c.references = BUILDING.get() != null ? ModelFiles.table(BUILDING.get(), Json.str(src, "model", "")) : Inflector.table(Json.str(src, "model", ""));
                     c.refModel = Json.str(src, "model", "");
                     c.refColumn = Json.str(src, "value", "id");
                 } else if (!Design.options(f).isEmpty()) {
@@ -1075,6 +1391,52 @@ public final class PageWriter {
                     lines.append("Route::post('").append(url).append(h.equals("store") ? "" : "/" + h).append("', [")
                             .append(ctl).append("::class, '").append(h).append("'])").append(mw).append("->name('")
                             .append(name).append(".").append(h).append("');\n");
+                }
+                for (Object[] e : Design.serverEvents(d)) {
+                    String method = (String) e[2];
+                    lines.append("Route::post('").append(url).append("/events/").append(Design.slug(Inflector.snake(method), "-"))
+                            .append("', [").append(ctl).append("::class, '").append(method).append("'])").append(mw)
+                            .append("->name('").append(name).append(".events.").append(method).append("');\n");
+                }
+                for (Map<String, Object> s : Design.dataSources(d)) {
+                    if (Json.str(s, "model", "").isEmpty()) {
+                        continue;
+                    }
+                    String sn = Json.str(s, "name", "records");
+                    List<String> calls = new ArrayList<>(List.of("record", "save", "delete"));
+                    boolean grid = false;
+                    boolean cell = false;
+                    boolean image = false;
+                    for (Map<String, Object> x : Design.all(d)) {
+                        if (!Json.str(x, "source", "").equals(sn)) {
+                            continue;
+                        }
+                        grid |= Design.type(x).equals("datagrid");
+                        cell |= Design.type(x).equals("datagrid") && Json.bool(x, "edit", false);
+                        image |= Design.type(x).equals("dbimage") && Json.bool(x, "upload", true);
+                    }
+                    if (grid) {
+                        calls.add("list");
+                    }
+                    if (cell && dataMethods(d, new LinkedHashSet<>()).contains("public function " + sn + "Cell(")) {
+                        calls.add("cell");
+                    }
+                    if (image) {
+                        calls.add("image");
+                    }
+                    for (String x : calls) {
+                        lines.append("Route::post('").append(url).append("/data/").append(Design.slug(Inflector.snake(sn), "-"))
+                                .append("/").append(x).append("', [").append(ctl).append("::class, '").append(sn)
+                                .append(Character.toUpperCase(x.charAt(0))).append(x.substring(1)).append("'])").append(mw)
+                                .append("->name('").append(name).append(".data.").append(sn).append(".").append(x).append("');\n");
+                    }
+                }
+                for (Map<String, Object> w : savingWidgets(d)) {
+                    String wn = Json.str(w, "wname", "");
+                    lines.append("Route::post('").append(url).append("/w/").append(Design.slug(Inflector.snake(wn), "-"))
+                            .append("', [").append(ctl).append("::class, 'w").append(Character.toUpperCase(wn.charAt(0)))
+                            .append(wn.substring(1)).append("'])").append(mw).append("->name('").append(name).append(".w.")
+                            .append(wn).append("');\n");
                 }
                 List<String> folders = new ArrayList<>();
                 for (Map<String, Object> fm : Design.fileManagers(d)) {

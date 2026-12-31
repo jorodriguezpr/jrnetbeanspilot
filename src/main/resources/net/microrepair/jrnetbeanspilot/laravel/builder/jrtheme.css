@@ -1,0 +1,388 @@
+/*!
+ * jrtheme 1.0.0 - themes for pages made with the Visual Builder of JR NetBeans Pilot.
+ * Copyright 2026 Jose Rodriguez. Licensed under the Apache License, Version 2.0.
+ *
+ * Everything is inside <div class="jr-theme jr-theme-modern">: the rest of the app keeps its own look. Works over
+ * Bootstrap, Tailwind or no CSS framework (it does not need the app's CSS to be built). Change a theme with its
+ * variables: --jr-accent, --jr-radius, --jr-bg, --jr-surface, --jr-text...
+ */
+
+/* ------------------------------------------------------------------ the themes (variables only) */
+
+.jr-theme {
+    --jr-accent: #4f46e5;
+    --jr-radius: 10px;
+    --jr-pad: 1;
+    --jr-font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --jr-bg: #f6f7fb;
+    --jr-surface: #ffffff;
+    --jr-soft: #f1f5f9;
+    --jr-text: #0f172a;
+    --jr-muted: #64748b;
+    --jr-border: #e2e8f0;
+    --jr-field: #ffffff;
+    --jr-field-border: #cbd5e1;
+    --jr-danger: #dc2626;
+    --jr-success: #16a34a;
+    --jr-warning: #d97706;
+    --jr-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 10px 30px -12px rgba(15, 23, 42, .12);
+    --jr-field-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+    --jr-heading-weight: 700;
+    --jr-on-accent: #ffffff;
+}
+
+.jr-theme-soft {
+    --jr-accent: #7c3aed;
+    --jr-radius: 16px;
+    --jr-bg: linear-gradient(135deg, #f5f3ff 0%, #fdf2f8 55%, #ecfeff 100%);
+    --jr-soft: #f5f3ff;
+    --jr-border: #ede9fe;
+    --jr-field: #fcfbff;
+    --jr-field-border: #ddd6fe;
+    --jr-shadow: 0 2px 4px rgba(76, 29, 149, .04), 0 18px 40px -16px rgba(76, 29, 149, .22);
+}
+
+.jr-theme-corporate {
+    --jr-accent: #0f4c81;
+    --jr-radius: 4px;
+    --jr-font: "Segoe UI", "Source Sans 3", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --jr-bg: #f3f5f8;
+    --jr-soft: #eef2f7;
+    --jr-border: #d5dce6;
+    --jr-field-border: #b8c3d1;
+    --jr-shadow: 0 1px 3px rgba(16, 37, 66, .08);
+    --jr-heading-weight: 600;
+}
+
+.jr-theme-dark {
+    --jr-accent: #818cf8;
+    --jr-bg: #0b1120;
+    --jr-surface: #111827;
+    --jr-soft: #1e293b;
+    --jr-text: #e5e7eb;
+    --jr-muted: #94a3b8;
+    --jr-border: #1f2937;
+    --jr-field: #0f172a;
+    --jr-field-border: #334155;
+    --jr-danger: #f87171;
+    --jr-success: #4ade80;
+    --jr-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 12px 32px -12px rgba(0, 0, 0, .6);
+    --jr-field-shadow: none;
+    --jr-on-accent: #0b1120;
+    color-scheme: dark;
+}
+
+.jr-theme-minimal {
+    --jr-accent: #111827;
+    --jr-radius: 8px;
+    --jr-bg: transparent;
+    --jr-surface: transparent;
+    --jr-soft: #f4f4f5;
+    --jr-border: #e4e4e7;
+    --jr-field-border: #d4d4d8;
+    --jr-shadow: none;
+    --jr-field-shadow: none;
+}
+
+.jr-theme.jr-radius-none { --jr-radius: 0; }
+.jr-theme.jr-radius-small { --jr-radius: 4px; }
+.jr-theme.jr-radius-medium { --jr-radius: 10px; }
+.jr-theme.jr-radius-large { --jr-radius: 16px; }
+.jr-theme.jr-compact { --jr-pad: .72; }
+
+/* the accent's shades, and the jrui components in the same colors */
+.jr-theme {
+    --jr-accent-hover: color-mix(in srgb, var(--jr-accent) 85%, #000);
+    --jr-accent-soft: color-mix(in srgb, var(--jr-accent) 16%, transparent);
+    --jrui-accent: var(--jr-accent);
+    --jrui-accent-soft: var(--jr-accent-soft);
+    --jrui-text: var(--jr-text);
+    --jrui-muted: var(--jr-muted);
+    --jrui-border: var(--jr-border);
+    --jrui-bg: var(--jr-surface);
+    --jrui-soft: var(--jr-soft);
+    --jrui-danger: var(--jr-danger);
+    --jrui-success: var(--jr-success);
+    --jrui-radius: var(--jr-radius);
+}
+.jr-theme-minimal, .jr-theme-dark { --jrui-bg: var(--jr-field); }
+
+/* ------------------------------------------------------------------ the page */
+
+.jr-theme {
+    box-sizing: border-box;
+    padding: calc(2rem * var(--jr-pad)) calc(1.5rem * var(--jr-pad));
+    font-family: var(--jr-font);
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--jr-text);
+    background: var(--jr-bg);
+    border-radius: calc(var(--jr-radius) * 1.4);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+.jr-theme *, .jr-theme *::before, .jr-theme *::after { box-sizing: border-box; }
+.jr-theme.jr-theme-minimal { padding-left: 0; padding-right: 0; }
+
+.jr-theme :is(h1, h2, h3, h4, h5) {
+    margin: 0 0 .6em;
+    font-family: var(--jr-font);
+    font-weight: var(--jr-heading-weight);
+    line-height: 1.25;
+    letter-spacing: -.015em;
+    color: var(--jr-text);
+}
+.jr-theme h1 { font-size: 1.85rem; letter-spacing: -.025em; }
+.jr-theme h2 { font-size: 1.3rem; }
+.jr-theme h3 { font-size: 1.1rem; }
+.jr-theme h4, .jr-theme h5 { font-size: 1rem; }
+.jr-theme p { margin: 0 0 1em; color: var(--jr-muted); }
+.jr-theme a:not([class*="jrui-"]):not(.btn):not(.jr-btn) { color: var(--jr-accent); text-decoration: none; }
+.jr-theme a:not([class*="jrui-"]):not(.btn):not(.jr-btn):hover { text-decoration: underline; }
+.jr-theme hr { border: 0; border-top: 1px solid var(--jr-border); margin: 1.5rem 0; }
+
+/* the form and the sections: cards */
+.jr-theme.jr-cards form,
+.jr-theme .jr-card {
+    background: var(--jr-surface);
+    border: 1px solid var(--jr-border);
+    border-radius: calc(var(--jr-radius) * 1.4);
+    box-shadow: var(--jr-shadow);
+    padding: calc(1.75rem * var(--jr-pad));
+    margin-bottom: 1.25rem;
+}
+.jr-theme.jr-cards form .jr-card,
+.jr-theme .jr-card .jr-card {
+    box-shadow: none;
+    background: transparent;
+    padding: calc(1.25rem * var(--jr-pad));
+}
+.jr-theme .jr-card > .card-header {
+    margin: calc(-1.75rem * var(--jr-pad)) calc(-1.75rem * var(--jr-pad)) 1.25rem;
+    padding: .9rem calc(1.75rem * var(--jr-pad));
+    font-weight: 600;
+    background: transparent;
+    border-bottom: 1px solid var(--jr-border);
+}
+.jr-theme .jr-card > .card-body { padding: 0; }
+.jr-theme-minimal.jr-cards form, .jr-theme-minimal .jr-card { border: 0; padding: 0; }
+
+/* ------------------------------------------------------------------ fields */
+
+.jr-theme label:not([class*="jrui-"]) {
+    display: block;
+    margin-bottom: .4rem;
+    font-size: .85rem;
+    font-weight: 600;
+    color: var(--jr-text);
+}
+.jr-theme label:not([class*="jrui-"]):has(> input[type=checkbox], > input[type=radio]) {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    font-weight: 500;
+    margin-right: 1rem;
+}
+
+.jr-theme :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]):not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]), select, textarea):not([class*="jrui-"]) {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: calc(.62rem * var(--jr-pad)) .85rem;
+    font: inherit;
+    font-size: .95rem;
+    line-height: 1.4;
+    color: var(--jr-text);
+    background-color: var(--jr-field);
+    border: 1px solid var(--jr-field-border);
+    border-radius: var(--jr-radius);
+    box-shadow: var(--jr-field-shadow);
+    transition: border-color .15s, box-shadow .15s, background-color .15s;
+    outline: none;
+}
+.jr-theme textarea:not([class*="jrui-"]) { min-height: 6rem; resize: vertical; }
+.jr-theme select:not([multiple]):not([class*="jrui-"]) {
+    -webkit-appearance: none;
+    appearance: none;
+    padding-right: 2.4rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%2394a3b8'%3E%3Cpath d='M5.3 7.3a1 1 0 0 1 1.4 0L10 10.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 0 1 0-1.4z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right .7rem center;
+    background-size: 1.1rem;
+}
+.jr-theme :is(input, select, textarea):not([class*="jrui-"]):hover { border-color: color-mix(in srgb, var(--jr-field-border) 60%, var(--jr-accent)); }
+.jr-theme :is(input, select, textarea):not([class*="jrui-"]):focus {
+    border-color: var(--jr-accent);
+    box-shadow: 0 0 0 4px var(--jr-accent-soft);
+}
+.jr-theme :is(input, textarea)::placeholder { color: var(--jr-muted); opacity: .75; }
+.jr-theme :is(input, select, textarea):disabled { background-color: var(--jr-soft); cursor: not-allowed; opacity: .8; }
+.jr-theme input[type=checkbox], .jr-theme input[type=radio] {
+    width: 1.1rem;
+    height: 1.1rem;
+    margin: 0;
+    accent-color: var(--jr-accent);
+    cursor: pointer;
+}
+.jr-theme input[type=range] { width: 100%; accent-color: var(--jr-accent); }
+.jr-theme input[type=color] { width: 3rem; height: 2.4rem; padding: .2rem; border: 1px solid var(--jr-field-border); border-radius: var(--jr-radius); background: var(--jr-field); }
+.jr-theme input[type=file] { font: inherit; font-size: .9rem; color: var(--jr-muted); }
+.jr-theme input[type=file]::file-selector-button {
+    margin-right: .75rem;
+    padding: .5rem .9rem;
+    font: inherit;
+    font-weight: 600;
+    color: var(--jr-accent);
+    background: var(--jr-accent-soft);
+    border: 0;
+    border-radius: var(--jr-radius);
+    cursor: pointer;
+}
+
+/* help, errors */
+.jr-theme :is(.form-text, .help, .jr-help, small, .text-muted, .text-gray-500, .text-gray-600) { font-size: .8rem; color: var(--jr-muted); }
+.jr-theme :is(.invalid-feedback, .text-danger, .text-red-600, .text-red-500, .jr-error) {
+    display: block;
+    margin-top: .35rem;
+    font-size: .8rem;
+    font-weight: 500;
+    color: var(--jr-danger);
+}
+.jr-theme :is(.is-invalid, [aria-invalid="true"], .border-red-500) {
+    border-color: var(--jr-danger) !important;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--jr-danger) 14%, transparent) !important;
+}
+
+/* ------------------------------------------------------------------ buttons */
+
+.jr-theme :is(button, input[type=submit], input[type=button], a.btn, a.jr-btn):not([class*="jrui-"]):not(.jrc) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .45rem;
+    min-height: calc(2.5rem * var(--jr-pad) + .3rem);
+    padding: calc(.6rem * var(--jr-pad)) 1.2rem;
+    font: inherit;
+    font-size: .925rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--jr-text);
+    text-decoration: none;
+    background: var(--jr-surface);
+    border: 1px solid var(--jr-field-border);
+    border-radius: var(--jr-radius);
+    box-shadow: var(--jr-field-shadow);
+    cursor: pointer;
+    transition: background-color .15s, border-color .15s, box-shadow .15s, transform .05s;
+}
+.jr-theme-minimal :is(button, a.btn):not([class*="jrui-"]):not(.jrc) { background: transparent; }
+.jr-theme :is(button, input[type=submit], input[type=button], a.btn):not([class*="jrui-"]):not(.jrc):hover { background: var(--jr-soft); }
+.jr-theme :is(button, input[type=submit], input[type=button], a.btn):not([class*="jrui-"]):not(.jrc):active { transform: translateY(1px); }
+.jr-theme :is(button, input[type=submit], a.btn):not([class*="jrui-"]):not(.jrc):focus-visible { outline: none; box-shadow: 0 0 0 4px var(--jr-accent-soft); }
+.jr-theme :is(button[type=submit], input[type=submit], .btn-primary, .bg-indigo-600, .jr-primary):not([class*="jrui-"]):not(.jrc) {
+    color: var(--jr-on-accent);
+    background: var(--jr-accent);
+    border-color: var(--jr-accent);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .08), 0 6px 16px -8px var(--jr-accent);
+}
+.jr-theme :is(button[type=submit], input[type=submit], .btn-primary, .bg-indigo-600, .jr-primary):not([class*="jrui-"]):not(.jrc):hover {
+    background: var(--jr-accent-hover);
+    border-color: var(--jr-accent-hover);
+}
+.jr-theme :is(.btn-danger, .bg-red-600):not([class*="jrui-"]):not(.jrc) { color: #fff; background: var(--jr-danger); border-color: var(--jr-danger); }
+.jr-theme :is(.btn-link, .jr-link):not([class*="jrui-"]):not(.jrc) { color: var(--jr-accent); background: none; border-color: transparent; box-shadow: none; }
+
+/* ------------------------------------------------------------------ tables, alerts, lists */
+
+.jr-theme table:not([class*="jrui-"]) {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    background: var(--jr-surface);
+    border: 1px solid var(--jr-border);
+    border-radius: var(--jr-radius);
+    overflow: hidden;
+    font-size: .9rem;
+}
+.jr-theme table:not([class*="jrui-"]) th {
+    padding: .7rem 1rem;
+    font-size: .72rem;
+    font-weight: 600;
+    text-align: left;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: var(--jr-muted);
+    background: var(--jr-soft);
+    border-bottom: 1px solid var(--jr-border);
+}
+.jr-theme table:not([class*="jrui-"]) td { padding: .75rem 1rem; border-bottom: 1px solid var(--jr-border); color: var(--jr-text); background: transparent; }
+.jr-theme table:not([class*="jrui-"]) tbody tr:last-child td { border-bottom: 0; }
+.jr-theme table:not([class*="jrui-"]) tbody tr:hover td { background: var(--jr-soft); }
+
+.jr-theme :is(.alert, [role=alert]):not([class*="jrui-"]) {
+    padding: .85rem 1.1rem;
+    margin-bottom: 1.25rem;
+    font-size: .925rem;
+    color: var(--jr-text);
+    background: var(--jr-accent-soft);
+    border: 1px solid color-mix(in srgb, var(--jr-accent) 25%, transparent);
+    border-radius: var(--jr-radius);
+}
+.jr-theme :is(.alert-success, .bg-green-50) { background: color-mix(in srgb, var(--jr-success) 12%, transparent) !important; border-color: color-mix(in srgb, var(--jr-success) 30%, transparent) !important; }
+.jr-theme :is(.alert-warning, .bg-yellow-50) { background: color-mix(in srgb, var(--jr-warning) 12%, transparent) !important; border-color: color-mix(in srgb, var(--jr-warning) 30%, transparent) !important; }
+.jr-theme :is(.alert-danger, .bg-red-50) { background: color-mix(in srgb, var(--jr-danger) 10%, transparent) !important; border-color: color-mix(in srgb, var(--jr-danger) 30%, transparent) !important; }
+
+.jr-theme :is(dl) { margin: 0; }
+.jr-theme dt { font-size: .8rem; font-weight: 600; color: var(--jr-muted); text-transform: uppercase; letter-spacing: .04em; }
+.jr-theme dd { margin: .15rem 0 1rem; color: var(--jr-text); }
+
+/* ------------------------------------------------------------------ spacing and groups (not left to the app's CSS build) */
+
+/* fields one under the other, and in the grid of 12 columns */
+.jr-theme :is(form, .jr-card) > :not(:last-child):not(input[type=hidden]):not(.card-header) { margin-bottom: calc(1.15rem * var(--jr-pad)); }
+.jr-theme .jr-grid { column-gap: 1.25rem; row-gap: calc(1.15rem * var(--jr-pad)); }
+.jr-theme .jr-grid > .jr-cell > :last-child, .jr-theme .row.jr-grid > .jr-cell > .mb-3:last-child { margin-bottom: 0; }
+.jr-theme .row.jr-grid > .jr-cell { margin-bottom: calc(1.15rem * var(--jr-pad)); }
+.jr-theme :is(.mb-3, .jr-field) { margin-bottom: calc(1.15rem * var(--jr-pad)); }
+.jr-theme :is(form, .jr-card) > :is(div, p):empty { display: none; }
+
+/* the required mark stays next to its label */
+.jr-theme label :is(.text-red-600, .text-red-500, .text-danger, .req) { display: inline; margin: 0; font-weight: 600; color: var(--jr-danger); }
+
+/* a check box or radio with its label on one line (the label beside the input, or around it) */
+.jr-theme :is(div, p, li):has(> input[type=checkbox], > input[type=radio]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .55rem;
+    margin-bottom: .45rem;
+}
+.jr-theme :is(input[type=checkbox], input[type=radio]) + label:not([class*="jrui-"]) {
+    display: inline;
+    margin: 0;
+    font-size: .925rem;
+    font-weight: 500;
+    color: var(--jr-text);
+    cursor: pointer;
+}
+.jr-theme :is(div, p, li):has(> input[type=checkbox], > input[type=radio]) > :is(.invalid-feedback, .text-red-600, .text-danger) { flex-basis: 100%; }
+.jr-theme input[type=radio] { border-radius: 50%; }
+.jr-theme input[type=checkbox] { border-radius: 4px; }
+
+/* the title of a group of choices ("Contact by") looks like a label */
+.jr-theme :is(.form-label, div.block.text-sm.font-medium, legend) { display: block; margin-bottom: .5rem; font-size: .85rem; font-weight: 600; color: var(--jr-text); }
+.jr-theme fieldset { margin: 0; padding: 0; border: 0; }
+
+/* a section's title inside a card */
+.jr-theme .jr-card > :is(h2, h3):first-child { font-size: 1.05rem; margin-bottom: 1rem; padding-bottom: .75rem; border-bottom: 1px solid var(--jr-border); }
+
+@media (max-width: 640px) {
+    .jr-theme { padding: 1rem .75rem; border-radius: 0; }
+    .jr-theme.jr-cards form, .jr-theme .jr-card { padding: 1.1rem; }
+}
+
+/* buttons next to each other */
+.jr-theme :is(button, a.btn, input[type=submit]):not([class*="jrui-"]):not(.jrc) + :is(button, a.btn, a.jr-btn):not([class*="jrui-"]):not(.jrc) { margin-left: .6rem; }
+.jr-theme .jrui-rating { --jrui-border: color-mix(in srgb, var(--jr-muted) 45%, transparent); }
+.jr-theme-minimal.jr-cards form .jr-card, .jr-theme-minimal .jr-card .jr-card { padding: 0; }

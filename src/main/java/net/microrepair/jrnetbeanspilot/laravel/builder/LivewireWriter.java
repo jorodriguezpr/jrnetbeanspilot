@@ -234,7 +234,7 @@ public final class LivewireWriter {
             traits.add("WithPagination");
         }
         if (saves || module) {
-            uses.add("App\\Models\\" + model);
+            uses.add(ModelFiles.cls(p, model));
         }
         StringBuilder b = new StringBuilder();
         if (!traits.isEmpty()) {
@@ -410,7 +410,7 @@ public final class LivewireWriter {
         // render
         StringBuilder vars = new StringBuilder();
         for (Map.Entry<String, String[]> e : data.entrySet()) {
-            uses.add("App\\Models\\" + e.getValue()[1]);
+            uses.add(ModelFiles.cls(p, e.getValue()[1]));
             vars.append("            '").append(e.getKey()).append("' => ").append(e.getValue()[0]).append(",\n");
         }
         String view = "livewire." + Json.str(d, "name", "page");

@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="builder-token" content="@@TOKEN@@">
 <title>Visual Builder - Laravel</title>
+<link rel="stylesheet" href="/jrui.css">
+<link rel="stylesheet" href="/jrtheme.css">
 <link rel="stylesheet" href="/builder.css">
 </head>
 <body>
@@ -46,6 +48,22 @@
         <div class="items" data-group="layout"></div>
         <h3>Data and display</h3>
         <div class="items" data-group="display"></div>
+        <h3>Charts and gauges</h3>
+        <div class="items" data-group="charts"></div>
+        <h3>Data access</h3>
+        <div class="items" data-group="data"></div>
+        <h3>Data management</h3>
+        <div class="items" data-group="manage"></div>
+        <h3>Scheduling and chat</h3>
+        <div class="items" data-group="schedule"></div>
+        <h3>Buttons and loading</h3>
+        <div class="items" data-group="buttons"></div>
+        <h3>Popups</h3>
+        <div class="items" data-group="popups"></div>
+        <h3>Navigation</h3>
+        <div class="items" data-group="nav"></div>
+        <h3>More layout</h3>
+        <div class="items" data-group="layout2"></div>
         <h3>Content and actions</h3>
         <div class="items" data-group="content"></div>
         <datalist id="masks"><option value="(999) 999-9999"><option value="999-99-9999"><option value="99999-9999">
@@ -84,7 +102,7 @@
 
     <aside class="side">
         <nav class="tabs">
-            <button data-tab="props" class="on">Part</button>
+            <button data-tab="props" class="on" title="The Object Inspector: the properties and events of the part">Inspector</button>
             <button data-tab="page">Page</button>
             <button data-tab="code">Code</button>
         </nav>
@@ -114,6 +132,9 @@
     </div>
 </div>
 <footer class="status" id="status">Starting...</footer>
+<script>window.JrUINoAuto = true;</script>
+<script src="/jrui.js"></script>
+<script src="/widgets.js"></script>
 <script src="/builder.js"></script>
 </body>
 </html>

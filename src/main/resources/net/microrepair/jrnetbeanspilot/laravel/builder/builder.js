@@ -11,13 +11,24 @@
         'notes', 'select', 'multiselect', 'checkbox', 'checkboxes', 'radio', 'toggle', 'file', 'hidden', 'color'];
     var CHOICE = ['select', 'multiselect', 'checkboxes', 'radio'];
     var CONTAINERS = ['form', 'card', 'row', 'col', 'tabs', 'tab', 'repeater', 'box'];
+    /** 0.24.0: the jrui widgets (tree list, scheduler, popup, menu...), described by the IDE in /widgets.js. */
+    var WIDGETS = {};
+    (window.JR_WIDGETS || []).forEach(function (w) {
+        WIDGETS[w.type] = w;
+        if (w.container) {
+            CONTAINERS.push(w.type);
+        }
+    });
     var ROW_FIELDS = ['text', 'email', 'number', 'tel', 'url', 'date', 'time', 'datetime', 'select', 'checkbox', 'toggle',
         'hidden', 'color', 'textarea'];
     /** jrui components a field can show as, with the field types each fits (as in Design.UI). */
     var UI_FOR = {rating: ['number'], slider: ['number'], money: ['number'], tags: ['text'], mask: ['text', 'tel'],
         search: ['select', 'multiselect'], strength: ['password'], dropzone: ['file'], markdown: ['textarea', 'notes'],
-        signature: ['textarea']};
-    var UI_NAMES = {rating: 'Rating stars', slider: 'Slider', money: 'Money', tags: 'Tags', mask: 'Masked input',
+        signature: ['textarea'], wysiwyg: ['textarea', 'notes'], daterange: ['text'], range: ['text'], autocomplete: ['text'],
+        speech: ['text', 'textarea', 'notes'], dropdownbox: ['select', 'multiselect']};
+    var UI_NAMES = {wysiwyg: 'HTML editor (bold, lists, links)', daterange: 'Date range (from - to)', range: 'Range slider (two '
+        + 'values)', autocomplete: 'Autocomplete (suggestions)', speech: 'Speech to text (microphone)', dropdownbox: 'Drop-down box '
+        + '(search and check)',rating: 'Rating stars', slider: 'Slider', money: 'Money', tags: 'Tags', mask: 'Masked input',
         search: 'Searchable list', strength: 'Password with strength meter', dropzone: 'Drop zone with previews',
         markdown: 'Markdown editor', signature: 'Signature pad'};
     var DISPLAY = ['stat', 'progress', 'image', 'calendar', 'files'];
@@ -100,8 +111,173 @@
                 per_page: 0, interactive: true, page_size: 10};
         }},
         calendar: {g: 'display', t: 'Calendar', ic: '\u25a6', make: function () { return {type: 'calendar', title: 'Calendar', months: 12}; }},
-        files: {g: 'display', t: 'File manager', ic: '\ud83d\uddc0', make: function () { return {type: 'files', title: 'Files', folder: 'files', upload: true, delete: true, max_kb: 10240}; }}
+        files: {g: 'display', t: 'File manager', ic: '\ud83d\uddc0', make: function () { return {type: 'files', title: 'Files', folder: 'files', upload: true, delete: true, max_kb: 10240}; }},
+        // data-aware: a data source, fields bound to it, a navigator
+        datasource: {g: 'data', t: 'Data source', ic: '\u26c1', make: function () {
+            var model = (server.models || [])[0] || '';
+            return {type: 'datasource', name: sourceName(model), model: model, dir: 'asc'};
+        }},
+        navigator: {g: 'data', t: 'Navigator', ic: '\u23ee\u25b6', make: function () { return {type: 'navigator', source: firstSource()}; }},
+        dataform: {g: 'data', t: 'Data form (bound)', ic: '\u25a4\u26c1', make: function () {
+            // a page without a data source gets one with the form
+            var src = firstSource();
+            var kids = [];
+            if (!src) {
+                var model = (server.models || [])[0] || '';
+                src = sourceName(model);
+                kids.push({type: 'datasource', name: src, model: model, dir: 'asc'});
+            }
+            return {type: 'form', datasource: src, children: kids.concat([{type: 'navigator', source: src},
+                {type: 'submit', text: 'Save'}])};
+        }},
+        datagrid: {g: 'data', t: 'Data grid', ic: '\u25a6\u26c1', make: function () {
+            return {type: 'datagrid', source: firstSource(), columns: [{field: 'id', label: 'Id'}], page_size: 10, search: true};
+        }},
+        dbtext: {g: 'data', t: 'Bound text', ic: 'A\u26c1', make: function () { return {type: 'dbtext', source: firstSource(), label: 'Name', column: 'name'}; }},
+        dbimage: {g: 'data', t: 'Bound image', ic: '\u25a3\u26c1', make: function () { return {type: 'dbimage', source: firstSource(), label: 'Picture', column: 'photo', upload: true, width: 240}; }},
+        chart_bar: chartPart('bar', 'Bar chart', '\u2581\u2583\u2585'),
+        chart_line: chartPart('line', 'Line chart', '\u2571\u2572'),
+        chart_area: chartPart('area', 'Area chart', '\u25e2'),
+        chart_pie: chartPart('pie', 'Pie chart', '\u25d4'),
+        chart_donut: chartPart('donut', 'Donut chart', '\u25ef'),
+        chart_funnel: chartPart('funnel', 'Funnel', '\u25bd'),
+        chart_polar: chartPart('polar', 'Polar (radar)', '\u2b20'),
+        chart_bullet: chartPart('bullet', 'Bullet chart', '\u25ac\u2758'),
+        chart_sparkline: chartPart('sparkline', 'Sparkline', '\u223f'),
+        chart_treemap: chartPart('treemap', 'Tree map', '\u25a6'),
+        chart_sankey: chartPart('sankey', 'Sankey', '\u2965'),
+        chart_gauge: chartPart('gauge', 'Circular gauge', '\u25d2'),
+        chart_bargauge: chartPart('bargauge', 'Bar gauge', '\u25cc'),
+        chart_lineargauge: chartPart('lineargauge', 'Linear gauge', '\u25ad'),
+        lookup: {g: 'data', t: 'Lookup (another model)', ic: '\u2315\u26c1', make: function () {
+            var models = server.models || [];
+            var m = models[1] || models[0] || '';
+            return {type: 'select', ui: 'search', label: m || 'Choose', name: m ? slug(m, '_') + '_id' : '', source: {model: m, label: 'name', value: 'id'}};
+        }}
     };
+    Object.keys(WIDGETS).forEach(function (type) {
+        var w = WIDGETS[type];
+        PARTS['w_' + type] = {g: w.group, t: w.title, ic: w.icon, make: function () { return widgetMake(w); }};
+    });
+
+    /** A new widget: the defaults of its properties, its sample rows, and parts inside a container. */
+    function widgetMake(w) {
+        var n = {type: w.type};
+        w.props.forEach(function (p) {
+            if (p.def !== '' && p.def !== null && p.def !== undefined) {
+                n[p.key] = p.def;
+            }
+        });
+        Object.keys(w.make || {}).forEach(function (k) { n[k] = w.make[k]; });
+        if (w.container) {
+            var two = w.type === 'splitter' || w.type === 'multiview';
+            var names = w.type === 'splitter' ? ['Left', 'Right'] : ['View 1', 'View 2'];
+            n.children = two ? names.map(function (t) {
+                return {type: 'card', title: t, children: [{type: 'paragraph', text: t + ' content'}]};
+            }) : [{type: 'paragraph', text: w.title + ' content: drop parts here.'}];
+        }
+        return n;
+    }
+
+    /** A data source's name from its model (Customer -> customers), unique in the page. */
+    function sourceName(model, except) {
+        var base = model ? model.charAt(0).toLowerCase() + model.slice(1) + (/s$/.test(model) ? '' : 's') : 'records';
+        var taken = {};
+        walk(design, function (x) {
+            if (x.type === 'datasource' && x.name && x !== except) {
+                taken[x.name] = true;
+            }
+        });
+        var name = base;
+        for (var k = 2; taken[name]; k++) {
+            name = base + k;
+        }
+        return name;
+    }
+
+    /** The data source a field is bound to: its own, else its form's ("none" keeps it out). */
+    function boundTo(n) {
+        if (FIELD_TYPES.indexOf(n.type) < 0 || n.type === 'file' || n.type === 'password') {
+            return '';
+        }
+        if (n.datasource) {
+            return n.datasource === 'none' ? '' : n.datasource;
+        }
+        var src = '';
+        walk(design, function (x) {
+            if (x.type === 'form' && x.datasource && contains(x, n.id)) {
+                src = x.datasource;
+            }
+        });
+        return src;
+    }
+    /** A chart of a kind, with typed sample values (switch Data to a model in its properties). */
+    function chartPart(kind, title, ic) {
+        return {g: 'charts', t: title, ic: ic, make: function () {
+            var n = {type: 'chart', kind: kind, title: title, data: 'fixed'};
+            if (kind === 'gauge' || kind === 'bullet' || kind === 'lineargauge') {
+                n.value = '64';
+                n.min = '0';
+                n.max = '100';
+                n.target = '80';
+            } else if (kind === 'sankey') {
+                n.rows = [['Web', 'Signup', '50'], ['Ads', 'Signup', '30'], ['Signup', 'Paid', '45'], ['Signup', 'Free', '35']];
+            } else {
+                n.rows = [['North', '42'], ['South', '28'], ['East', '35'], ['West', '19']];
+            }
+            return n;
+        }};
+    }
+    var ONE_VALUE = ['gauge', 'bullet', 'lineargauge'];
+    /** What a chart draws on the canvas: its typed values, or sample numbers when they come from a model. */
+    function chartSample(n) {
+        var kind = n.kind || 'bar';
+        if (ONE_VALUE.indexOf(kind) >= 0) {
+            return {value: Number(n.data === 'model' ? 60 : n.value || 0), min: Number(n.min || 0), max: Number(n.max || 100),
+                target: n.target === undefined || n.target === '' ? undefined : Number(n.target)};
+        }
+        if (kind === 'sankey') {
+            return {links: (n.data === 'model' ? [['A', 'B', 40], ['A', 'C', 25], ['B', 'D', 30]] : (n.rows || []).map(function (r) {
+                return [r[0], r[1], Number(r[2])];
+            }))};
+        }
+        if (n.data === 'model') {
+            var labels = n.period ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'] : ['A', 'B', 'C', 'D'];
+            return {labels: labels, values: labels.map(function (l, i) { return [12, 19, 9, 24, 17, 28][i]; })};
+        }
+        return {labels: (n.rows || []).map(function (r) { return r[0]; }), values: (n.rows || []).map(function (r) { return Number(r[1]); })};
+    }
+    function firstSource() {
+        var name = '';
+        walk(design, function (x) {
+            if (x.type === 'datasource' && !name) {
+                name = x.name || '';
+            }
+        });
+        return name;
+    }
+    /** Server events (PHP, through Ajax): click for buttons, change for fields. */
+    function serverEventsOf(t) {
+        if (t === 'button' || t === 'submit') {
+            return ['click'];
+        }
+        return FIELD_TYPES.indexOf(t) >= 0 && t !== 'file' && t !== 'hidden' ? ['change'] : [];
+    }
+    function serverAllowed() {
+        return (design.kind || 'page') === 'page' && design.stack !== 'livewire' && !design.only_view;
+    }
+    function cap(s) {
+        return s.charAt(0).toUpperCase() + s.slice(1);
+    }
+    /** A part's name in the inspector: a field's name, else its id, else what it shows. */
+    function partName(n) {
+        return n.name || (n.attrs && n.attrs.id) || (n.type === 'datasource' ? n.name : '') || '';
+    }
+    function partLabel(n) {
+        var nm = partName(n);
+        var what = n.label || n.text || n.title || (n.type === 'navigator' ? n.source : '') || '';
+        return (nm ? nm + ': ' : '') + (KIND[n.type] || n.type) + (what && what !== nm ? ' \u201c' + String(what).slice(0, 30) + '\u201d' : '');
+    }
     function row(n) {
         var cols = [];
         for (var k = 0; k < n; k++) {
@@ -116,7 +292,10 @@
         tabs: 'Tabs', tab: 'Tab', repeater: 'Line items', html: 'Blade code', box: 'Block', tabnav: 'Tab headers',
         include: 'Include', heading: 'Heading', paragraph: 'Paragraph', divider: 'Divider', alert: 'Message box',
         table: 'Table', submit: 'Submit button', button: 'Button', stat: 'Stat card', progress: 'Progress bar',
-        image: 'Image', calendar: 'Calendar', files: 'File manager'};
+        image: 'Image', calendar: 'Calendar', files: 'File manager', datasource: 'Data source', navigator: 'Navigator', chart: 'Chart',
+        datagrid: 'Data grid', dbtext: 'Bound text', dbimage: 'Bound image'};
+    Object.keys(WIDGETS).forEach(function (type) { KIND[type] = WIDGETS[type].title; });
+    var inspTab = 'props';
 
     // ------------------------------------------------------------ state
 
@@ -346,16 +525,153 @@
 
     // ------------------------------------------------------------ the canvas
 
+    /** The charts on the canvas, drawn with the same code as in the app. */
+    function drawCharts() {
+        if (!window.JrUI || !JrUI.chart) {
+            return;
+        }
+        document.querySelectorAll('.canvas .pv-chart').forEach(function (el) {
+            var info = find(el.getAttribute('data-id'));
+            if (info) {
+                JrUI.chart(el, info.node.kind || 'bar', chartSample(info.node), info.node.height || (info.node.kind === 'sparkline'
+                    ? 48 : 200));
+            }
+        });
+    }
+
     function render() {
         var canvas = $('canvas');
         var scroll = canvas.scrollTop;
         canvas.innerHTML = '';
         var sheet = document.createElement('div');
-        sheet.className = 'sheet';
+        sheet.className = 'sheet' + themeClasses();
+        if (design.theme && design.accent) {
+            sheet.style.setProperty('--jr-accent', design.accent);
+        }
         sheet.appendChild(list(kids(design), 'page'));
         canvas.appendChild(sheet);
+        drawCharts();
+        drawWidgets();
         canvas.scrollTop = scroll;
         $('pageTitle').value = design.title || '';
+    }
+
+    /** 0.27.0: is a list laid out in 12 columns (one of its parts has a width, offset or space)? */
+    function gridded(arr) {
+        return arr.some(function (x) {
+            return x.cols && +x.cols < 12 || +x.skip > 0 || x.below !== undefined && x.below !== '';
+        });
+    }
+
+    var SPACE_PX = [0, 4, 8, 16, 24, 48];
+    /** True while a width grip is dragged (the part's own drag to move it waits). */
+    var gripping = false;
+
+    /** A part's place on the canvas: its width of 12 columns, the empty columns before it and the space below it. */
+    function layoutStyle(el, n) {
+        var w = Math.max(1, Math.min(12, parseInt(n.cols, 10) || 12));
+        var o = Math.max(0, Math.min(11, parseInt(n.skip, 10) || 0));
+        el.style.setProperty('--w', w);
+        el.style.setProperty('--o', o);
+        if (n.below !== undefined && n.below !== '') {
+            el.style.marginBottom = SPACE_PX[Math.max(0, Math.min(5, parseInt(n.below, 10) || 0))] + 'px';
+        }
+        el.setAttribute('data-w', w);
+        if (n.cols) {
+            el.setAttribute('data-cols', n.cols);
+        } else {
+            el.removeAttribute('data-cols');
+        }
+    }
+
+    /** Drags a part's right edge: its width snaps to the 12 columns of its row. */
+    function resizeStart(e, el, n) {
+        if (e.button !== 0) {
+            return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        select(n.id);
+        el = document.querySelector('.canvas .node[data-id="' + n.id + '"]') || el;
+        var listEl = el.parentNode;
+        var box = listEl.getBoundingClientRect();
+        var left = el.getBoundingClientRect().left;
+        var colW = box.width / 12;
+        var grip = el.querySelector(':scope > .wgrip');
+        listEl.classList.add('gridlist', 'resizing');
+        var w = parseInt(n.cols, 10) || 12;
+        gripping = true;
+        el.draggable = false;
+        var tip = document.createElement('span');
+        tip.className = 'wtip';
+        el.appendChild(tip);
+        var move = function (m) {
+            w = Math.max(1, Math.min(12 - (parseInt(n.skip, 10) || 0), Math.round((m.clientX - left) / colW)));
+            el.style.setProperty('--w', w);
+            tip.textContent = w + ' / 12';
+        };
+        var up = function () {
+            document.removeEventListener('pointermove', move);
+            document.removeEventListener('pointerup', up);
+            gripping = false;
+            listEl.classList.remove('resizing');
+            if (w >= 12) {
+                delete n.cols;
+            } else {
+                n.cols = w;
+            }
+            changed();
+            status('Width: ' + w + ' of 12 columns. Parts narrower than the row sit side by side.', 'ok');
+        };
+        move({clientX: e.clientX});
+        document.addEventListener('pointermove', move);
+        document.addEventListener('pointerup', up);
+        if (grip) {
+            grip.blur();
+        }
+    }
+
+    /** The Layout section of a part's Properties: width, offset, space below. */
+    function layoutProps(box, n) {
+        var h = document.createElement('div');
+        h.className = 'sechead';
+        h.textContent = 'Layout (12 columns)';
+        box.appendChild(h);
+        var widths = [];
+        for (var i = 12; i >= 1; i--) {
+            widths.push([String(i), i === 12 ? '12 (the whole row)' : i === 6 ? '6 (half)' : i === 4 ? '4 (a third)' : i === 3
+                ? '3 (a quarter)' : i === 8 ? '8 (two thirds)' : i === 9 ? '9 (three quarters)' : String(i)]);
+        }
+        prop(box, 'cols', 'Width', 'select', {cols: String(n.cols || 12)}, {choices: widths, note: 'Parts narrower than '
+            + 'the row sit side by side (on phones each takes the whole row). Or drag the part\'s right edge.',
+            set: function (v) {
+                if (v === '12') {
+                    delete n.cols;
+                } else {
+                    n.cols = parseInt(v, 10);
+                }
+            }});
+        var offs = [];
+        for (var k = 0; k <= 11; k++) {
+            offs.push([String(k), k === 0 ? 'None' : k + (k === 1 ? ' column' : ' columns')]);
+        }
+        prop(box, 'skip', 'Empty columns before it', 'select', {skip: String(n.skip || 0)}, {choices: offs,
+            set: function (v) {
+                if (v === '0') {
+                    delete n.skip;
+                } else {
+                    n.skip = parseInt(v, 10);
+                }
+            }});
+        prop(box, 'below', 'Space below', 'select', {below: n.below === undefined ? '' : String(n.below)}, {choices: [['', 'As the part has it'],
+            ['0', '0 (none)'], ['1', '1 (small)'], ['2', '2'], ['3', '3 (as mb-3)'], ['4', '4'], ['5', '5 (large)']],
+            set: function (v) {
+                if (v === '') {
+                    delete n.below;
+                } else {
+                    n.below = parseInt(v, 10);
+                }
+            }});
     }
 
     function list(arr, kind) {
@@ -365,6 +681,9 @@
         el._kind = kind;
         if (!arr.length) {
             el.textContent = kind === 'page' ? 'Drag a Form here (or any part) to start' : 'Drop parts here';
+        }
+        if (gridded(arr) && kind !== 'repeater') {
+            el.classList.add('gridlist');
         }
         arr.forEach(function (n) {
             el.appendChild(node(n));
@@ -389,6 +708,10 @@
             el.draggable = true;
             el.addEventListener('dragstart', function (e) {
                 e.stopPropagation();
+                if (gripping) {
+                    e.preventDefault(); // the width grip, not a move
+                    return;
+                }
                 dragData = 'move:' + n.id;
                 e.dataTransfer.setData('text/plain', dragData);
                 e.dataTransfer.effectAllowed = 'move';
@@ -397,10 +720,13 @@
         }
         var kind = document.createElement('span');
         kind.className = 'kind';
-        kind.textContent = KIND[n.type] + (uiOf(n) ? ' (' + UI_NAMES[n.ui] + ')' : '')
+        var evs = Object.keys(n.server || {});
+        kind.textContent = (evs.length ? '\u2699 ' : '') + KIND[n.type] + (uiOf(n) ? ' (' + UI_NAMES[n.ui] + ')' : '')
+            + (boundTo(n) ? ' \u26c1 ' + boundTo(n) + (n.datafield ? '.' + n.datafield : '') : '')
             + (n.type === 'tabs' && n.look ? ' (' + (n.look === 'steps' ? 'steps' : 'accordion') + ')' : '')
             + (n.type === 'card' && n.collapsible ? ' (collapsible)' : '') + (n.type === 'table' && n.interactive
-            ? ' (search, sort, CSV)' : '') + (n.name ? ' \u00b7 ' + n.name : '') + (n.aire && n.aire !== 'false' ? ' \u00b7 Aire' : '');
+            ? ' (search, sort, CSV)' : '') + (n.name ? ' \u00b7 ' + n.name : '') + (n.aire && n.aire !== 'false' ? ' \u00b7 Aire' : '')
+            + (n.cols ? ' \u00b7 ' + n.cols + '/12' : '');
         el.appendChild(kind);
         var links = jsLinks(n.id);
         if (links.length) {
@@ -427,6 +753,21 @@
             e.stopPropagation();
             select(n.id);
         });
+        if (n.type !== 'col' && n.type !== 'tab') {
+            layoutStyle(el, n);
+            var wg = document.createElement('span');
+            wg.className = 'wgrip';
+            wg.title = 'Drag to change the width (' + (n.cols || 12) + ' of 12 columns)';
+            wg.draggable = false;
+            wg.addEventListener('pointerdown', function (e) { resizeStart(e, el, n); });
+            wg.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+            wg.addEventListener('dragstart', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+            });
+            wg.addEventListener('click', function (e) { e.stopPropagation(); });
+            el.appendChild(wg);
+        }
         if (n.type === 'form' || n.type === 'card') {
             var t = document.createElement('div');
             t.className = 'ctitle';
@@ -495,6 +836,17 @@
                 el.style.flexGrow = span[1];
                 el.style.flexBasis = '0';
             }
+        } else if (WIDGETS[n.type] && WIDGETS[n.type].container) {
+            var wt = document.createElement('div');
+            wt.className = 'ctitle';
+            wt.innerHTML = '<span class="muted">' + esc(WIDGETS[n.type].icon) + '</span> ' + esc(widgetCaption(n))
+                + ' <span class="muted">\u00b7 ' + esc(WIDGETS[n.type].help || 'drop parts here') + '</span>';
+            el.appendChild(wt);
+            var wl = list(kids(n), n.type);
+            if (n.type === 'splitter' && n.orient !== 'vertical') {
+                wl.classList.add('boxrow');
+            }
+            el.appendChild(wl);
         } else if (n.type === 'include' && n.open) {
             el.classList.add('include-node', 'include-open');
             var ot = document.createElement('div');
@@ -763,10 +1115,11 @@
     function tool(text, title, fn, cls) {
         var b = document.createElement('button');
         b.type = 'button';
+        b.classList.add('jrc'); // the builder's own button: the page's theme leaves it alone
         b.textContent = text;
         b.title = title;
         if (cls) {
-            b.className = cls;
+            b.className = cls + ' jrc';
         }
         if (fn) {
             b.addEventListener('click', function (e) {
@@ -844,6 +1197,25 @@
             case 'signature':
                 return label(n) + '<div class="pv-sign"><span class="line">Sign here</span><span class="clear">Clear</span>'
                     + '</div>' + help(n);
+            case 'wysiwyg':
+                return label(n) + '<div class="pv-md"><div class="bar"><b>B</b><i>I</i><u>U</u><span>H2</span><span>\u2022</span>'
+                    + '<span>1.</span><span>Link</span><span>\u2715</span></div><div class="pv-rich">' + (esc(v) || 'Formatted '
+                    + '<b>text</b>...') + '</div></div>' + help(n);
+            case 'daterange':
+                return label(n) + '<div class="pv-range2"><input type="text" value="2026-01-01"><span>\u2013</span><input type="text"'
+                    + ' value="2026-01-31"><span>\ud83d\udcc5</span></div>' + help(n);
+            case 'range':
+                return label(n) + '<div class="pv-slider2"><span class="track"><span class="fill"></span></span><span class="val">'
+                    + esc((n.min || 0) + ' \u2013 ' + (n.max || 100)) + '</span></div>' + help(n);
+            case 'autocomplete':
+                return label(n) + '<div class="pv-search"><span>' + esc(n.placeholder || 'Type to see suggestions') + '</span>'
+                    + '<span class="find">\u2315</span></div>' + help(n);
+            case 'speech':
+                return label(n) + '<div class="pv-password"><input type="text" value="' + esc(v) + '" placeholder="Speak or type">'
+                    + '<span>\ud83c\udfa4</span></div>' + help(n);
+            case 'dropdownbox':
+                return label(n) + '<div class="pv-search"><span>' + esc(n.placeholder || 'Choose...') + '</span><span class="find">'
+                    + '\u2610 \u25be</span></div>' + help(n);
             default:
                 return null;
         }
@@ -887,9 +1259,115 @@
         }
     }
 
+    /** Data source (non-visual) and navigator on the canvas. */
+    function dataPreview(n) {
+        if (n.type === 'datagrid') {
+            var cols = n.columns || [];
+            var rows = '';
+            for (var r = 0; r < 3; r++) {
+                rows += '<tr' + (r === 0 ? ' class="cur"' : '') + '>' + cols.map(function () { return '<td class="muted">\u2026</td>'; })
+                    .join('') + '</tr>';
+            }
+            return (n.title ? '<h3>' + esc(n.title) + '</h3>' : '') + (n.search !== false ? '<div class="pv-tabletools"><span>Search'
+                + '</span><span>1\u2013' + (n.page_size || 10) + ' of 57 \u2039 \u203a</span></div>' : '') + '<table class="pv-grid"><thead><tr>'
+                + cols.map(function (c) { return '<th>' + esc(c.label || c.field) + '</th>'; }).join('') + '</tr></thead><tbody>'
+                + rows + '</tbody></table><div class="help">Records of ' + esc(n.source || '(choose a data source)')
+                + (n.edit ? ' \u00b7 cells of bound fields change with a double-click' : '') + '</div>';
+        }
+        if (n.type === 'dbtext') {
+            return '<div class="pv-dbtext">' + (n.label ? '<span class="lbl">' + esc(n.label) + '</span>' : '') + '<span class="val">'
+                + esc(n.prefix || '') + '\u2039' + esc((n.source || '?') + '.' + (n.column || '?')) + '\u203a' + esc(n.suffix || '')
+                + '</span></div>';
+        }
+        if (n.type === 'dbimage') {
+            return '<div class="pv-dbimage">' + (n.label ? '<div class="muted">' + esc(n.label) + '</div>' : '') + '<div class="box"'
+                + (n.width ? ' style="width:' + Math.min(400, n.width) + 'px"' : '') + '>\u25a3 ' + esc((n.source || '?') + '.'
+                + (n.column || '?')) + '</div>' + (n.upload !== false ? '<span class="btn secondary">Change picture</span>' : '')
+                + '</div>';
+        }
+        if (n.type === 'datasource') {
+            return '<div class="pv-datasource"><span class="ic">\u26c1</span><b>' + esc(n.name || 'records') + '</b> \u2192 '
+                + esc(n.model || '(choose a model)') + (n.order ? ' \u00b7 by ' + esc(n.order) + (n.dir === 'desc' ? ' \u2193' : '') : '')
+                + (n.master ? ' \u00b7 follows <b>' + esc(n.master) + '</b> (' + esc(n.master_key || n.master + '_id') + ')' : '')
+                + '<span class="muted"> \u00b7 not shown on the page</span></div>';
+        }
+        var b = n.buttons || ['first', 'prior', 'next', 'last', 'new', 'save', 'delete', 'refresh'];
+        var ic = {first: '\u23ee', prior: '\u25c0', next: '\u25b6', last: '\u23ed', 'new': '+', save: '\u2713', 'delete': '\u2715',
+            refresh: '\u21bb'};
+        return '<div class="pv-navigator">' + b.map(function (k, i) {
+            return '<span>' + (ic[k] || k) + '</span>' + (k === 'last' ? '<em>1 of 25</em>' : '');
+        }).join('') + '</div><div class="help">' + (n.source ? 'Records of ' + esc(n.source) : 'Choose its data source') + '</div>';
+    }
+
+    /** A container widget's title on the canvas: its button or title. */
+    function widgetCaption(n) {
+        var w = WIDGETS[n.type];
+        return w.title + (n.trigger ? ': "' + n.trigger + '"' : n.title ? ': ' + n.title : '');
+    }
+
+    /** The settings of a widget as the attributes jrui reads (the canvas draws it with the app's code). */
+    function widgetElement(n) {
+        var w = WIDGETS[n.type];
+        var el = document.createElement('div');
+        el.className = 'jrui-w jrui-w-' + n.type;
+        el.setAttribute('data-jrui', n.type);
+        w.props.forEach(function (p) {
+            var v = n[p.key];
+            if (v === undefined || v === null || v === '' || p.key === 'data' || p.when === 'model') {
+                return;
+            }
+            el.setAttribute('data-jrui-' + p.key.replace(/_/g, '-'), p.kind === 'bool' ? (v ? '1' : '0') : String(v));
+        });
+        el.setAttribute('data-jrui-data', 'fixed');
+        if (w.rows || n.lines) {
+            var lines = (n.data === 'model' || !n.lines ? (w.make && w.make.lines) || '' : n.lines).split('\n')
+                .filter(function (l) { return l.trim() !== ''; });
+            var sc = document.createElement('script');
+            sc.type = 'application/json';
+            sc.textContent = JSON.stringify({lines: lines});
+            el.appendChild(sc);
+        }
+        return el;
+    }
+
+    /** The widgets on the canvas, drawn by jrui (not interactive there: a click selects the part). */
+    function drawWidgets() {
+        if (!window.JrUI || !JrUI.init) {
+            return;
+        }
+        document.querySelectorAll('.canvas .pv-widget').forEach(function (holder) {
+            var info = find(holder.getAttribute('data-id'));
+            if (!info) {
+                return;
+            }
+            var el = widgetElement(info.node);
+            holder.innerHTML = '';
+            holder.appendChild(el);
+            try {
+                JrUI.init(el);
+            } catch (e) {
+                holder.textContent = WIDGETS[info.node.type].title;
+            }
+        });
+    }
+
     function preview(n) {
         var t = n.type;
-        var special = uiOf(n) ? uiPreview(n) : DISPLAY.indexOf(t) >= 0 ? displayPreview(n) : null;
+        if (WIDGETS[t]) {
+            var wn = WIDGETS[t];
+            return '<div class="pv-widget" data-id="' + esc(n.id) + '"></div>' + (wn.rows ? '<div class="help">' + (n.data === 'model'
+                ? (n.model ? 'Records of ' + esc(n.model) + ' (sample shown)' + (n.edit ? ' \u00b7 saves changes' : '')
+                : 'Choose the model (Properties)') : 'Typed rows') + '</div>' : '');
+        }
+        if (t === 'chart') {
+            // drawn by jrui after the canvas is built (drawCharts)
+            return (n.title ? '<div class="jrui-chart-title">' + esc(n.title) + '</div>' : '') + '<div class="pv-chart" data-id="'
+                + esc(n.id) + '"></div><div class="help">' + (n.data === 'model' ? (n.model ? 'Numbers of ' + esc(n.model)
+                + (n.period ? ' by ' + esc(n.period) + ' of ' + esc(n.date || '?') : n.group ? ' by ' + esc(n.group) : '')
+                + ' (sample shown)' : 'Choose the model (Part tab)') : 'Typed values') + '</div>';
+        }
+        var special = uiOf(n) ? uiPreview(n) : DISPLAY.indexOf(t) >= 0 ? displayPreview(n) : ['datasource', 'navigator',
+            'datagrid', 'dbtext', 'dbimage'].indexOf(t) >= 0 ? dataPreview(n) : null;
         if (special !== null) {
             return special;
         }
@@ -1300,14 +1778,453 @@
         return input;
     }
 
+    /**
+     * 0.24.0: a list of a model's columns for a column box (a datalist: choose one or type a name). Asked to the IDE once a
+     * model; the answer says where they came from (the database, the migrations or the model's $fillable).
+     */
+    var colCache = {};
+    function colList(model) {
+        if (!model) {
+            return '';
+        }
+        var id = 'cols-' + model.replace(/[^A-Za-z0-9_]/g, '_');
+        var dl = document.getElementById(id);
+        if (!dl) {
+            dl = document.createElement('datalist');
+            dl.id = id;
+            document.body.appendChild(dl);
+        }
+        if (!colCache[model]) {
+            var slow = setTimeout(function () { status('Reading the columns of ' + model + ' (from the database the first time)...'); }, 400);
+            colCache[model] = api('columns', {model: model}).then(function (r) {
+                clearTimeout(slow);
+                status('The column boxes list the ' + (r.columns || r.fields || []).length + ' columns of ' + r.table + ' (from the '
+                    + (r.from === 'model' ? 'model\'s $fillable' : r.from) + ').', 'ok');
+                dl.innerHTML = '';
+                (r.columns || r.fields || []).forEach(function (c) {
+                    var o = document.createElement('option');
+                    o.value = c.name;
+                    o.textContent = c.name + (c.type ? ' (' + c.type + ')' : '');
+                    dl.appendChild(o);
+                });
+                return r;
+            }).catch(function (e) {
+                clearTimeout(slow);
+                delete colCache[model]; // asked again next time (after Read database, a new migration...)
+                status(e.message, 'err');
+            });
+        }
+        return id;
+    }
+
+    /** The model of the data source a field or bound part shows (its own, or its form's). */
+    function boundModel(n) {
+        var name = n.source || n.datasource;
+        if (!name) {
+            var f = formOf(n);
+            name = f && f.datasource;
+        }
+        var src = name && name !== 'none' ? sourceNode(name) : null;
+        return src ? src.model || '' : '';
+    }
+
+    /** The form that holds a part, or null. */
+    function formOf(n) {
+        var hit = null;
+        (function look(list, form) {
+            (list || []).forEach(function (x) {
+                if (hit) {
+                    return;
+                }
+                if (x === n) {
+                    hit = form;
+                    return;
+                }
+                look(kids(x), x.type === 'form' ? x : form);
+            });
+        })(kids(design), null);
+        return hit;
+    }
+
     function modelChoices(empty) {
         return [['', empty]].concat((server.models || []).map(function (m) { return [m, m]; }));
     }
 
+    /** The Object Inspector's head: every part of the page in a list, and the Properties / Events tabs. */
+    function inspectorHead(outer, info) {
+        var head = document.createElement('div');
+        head.className = 'insp-head';
+        var combo = document.createElement('select');
+        combo.className = 'insp-combo';
+        combo.title = 'The parts of the page: choose one to inspect it';
+        var none = document.createElement('option');
+        none.value = '';
+        none.textContent = '(the page)';
+        combo.appendChild(none);
+        walk(design, function (x) {
+            if (x.type === 'col' || x.type === 'tab') {
+                return;
+            }
+            var o = document.createElement('option');
+            o.value = x.id;
+            o.textContent = partLabel(x);
+            combo.appendChild(o);
+        });
+        combo.value = info ? info.node.id : '';
+        combo.addEventListener('change', function () {
+            if (combo.value) {
+                select(combo.value);
+            } else {
+                selId = null;
+                render();
+                renderProps();
+            }
+        });
+        head.appendChild(combo);
+        var tabs = document.createElement('div');
+        tabs.className = 'insp-tabs';
+        [['props', 'Properties'], ['events', 'Events']].forEach(function (x) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = x[1];
+            b.className = inspTab === x[0] ? 'on' : '';
+            b.addEventListener('click', function () {
+                inspTab = x[0];
+                renderProps();
+            });
+            tabs.appendChild(b);
+        });
+        head.appendChild(tabs);
+        outer.appendChild(head);
+    }
+
+    /** The help strip at the bottom: what the property in focus does. */
+    function inspectorHelp(outer, box) {
+        var help = document.createElement('div');
+        help.className = 'insp-help';
+        help.textContent = 'Click a property to see what it does.';
+        outer.appendChild(help);
+        box.querySelectorAll('.prop').forEach(function (row) {
+            var note = row.querySelector('.note');
+            var lab = row.querySelector('label');
+            if (note) {
+                row.title = note.textContent;
+            }
+            row.addEventListener('focusin', function () {
+                box.querySelectorAll('.prop.focus').forEach(function (r) { r.classList.remove('focus'); });
+                row.classList.add('focus');
+                help.innerHTML = '<b>' + esc(lab ? lab.textContent : '') + '</b>' + (note ? '<br>' + esc(note.textContent) : '');
+            });
+        });
+    }
+
+    /** The Events tab: server events (PHP) and browser events (JavaScript), double-click to make or open one. */
+    function renderEvents(box, n) {
+        var t = n.type;
+        var sev = serverEventsOf(t);
+        var jev = partEvents(t);
+        if (!sev.length && !jev.length) {
+            box.innerHTML = '<p class="muted">This part has no events. Buttons, fields and forms do.</p>';
+            return;
+        }
+        var grid = document.createElement('div');
+        grid.className = 'evgrid';
+        var section = function (text) {
+            var h = document.createElement('div');
+            h.className = 'evsec';
+            h.textContent = text;
+            grid.appendChild(h);
+        };
+        var row = function (name, value, title, open, remove) {
+            var r = document.createElement('div');
+            r.className = 'evrow' + (value ? ' has' : '');
+            r.tabIndex = 0;
+            r.title = title;
+            var a = document.createElement('span');
+            a.className = 'evname';
+            a.textContent = name;
+            var b = document.createElement('span');
+            b.className = 'evval';
+            b.textContent = value || '';
+            r.appendChild(a);
+            r.appendChild(b);
+            var go = document.createElement('button');
+            go.type = 'button';
+            go.className = 'evgo';
+            go.textContent = '\u2026';
+            go.title = value ? 'Open the code' : 'Make the handler';
+            go.addEventListener('click', function (e) {
+                e.stopPropagation();
+                open();
+            });
+            r.appendChild(go);
+            if (value && remove) {
+                var x = document.createElement('button');
+                x.type = 'button';
+                x.className = 'evgo';
+                x.textContent = '\u2715';
+                x.title = 'Take the handler away';
+                x.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    remove();
+                });
+                r.appendChild(x);
+            }
+            r.addEventListener('dblclick', open);
+            r.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') {
+                    open();
+                }
+            });
+            grid.appendChild(r);
+        };
+        if (sev.length) {
+            section('Server (PHP, runs in the page\'s controller)');
+            if (!serverAllowed()) {
+                var no = document.createElement('div');
+                no.className = 'evnote';
+                no.textContent = 'Server events need a page made with Blade and its own controller (Page tab: Kind Page, '
+                    + 'Made with Blade, not only the view).';
+                grid.appendChild(no);
+            } else if (inRepeater(n)) {
+                var rep = document.createElement('div');
+                rep.className = 'evnote';
+                rep.textContent = 'A field of line items repeats on every row: it has no server events.';
+                grid.appendChild(rep);
+            } else {
+                sev.forEach(function (ev) {
+                    var m = (n.server || {})[ev];
+                    row('On' + cap(ev), m, m ? 'PHP method ' + m + ' (double-click to open its code)'
+                        : 'Double-click to make a PHP method that runs on the server when the part is ' + (ev === 'click' ? 'clicked'
+                        : 'changed') + ' (Ajax: no page reload)', function () { openServerEvent(n, ev); }, function () {
+                        if (window.confirm('Take the server event ' + m + ' away? Building the page then removes its code from the '
+                            + 'controller.')) {
+                            delete n.server[ev];
+                            if (n.server_code) {
+                                delete n.server_code[ev];
+                            }
+                            changed();
+                        }
+                    });
+                });
+            }
+        }
+        if (jev.length) {
+            section('Browser (JavaScript)');
+            var links = jsLinks(n.id);
+            jev.forEach(function (ev) {
+                var mine = links.filter(function (l) { return l.event === ev; });
+                row('jsOn' + cap(ev), mine.map(function (l) { return l.handler; }).join(', '), mine.length
+                    ? 'Double-click to see this JavaScript' : 'Double-click to make a function for ' + ev, function () {
+                        if (mine.length) {
+                            if (mine[0].unsaved) {
+                                status('The script is not built yet: Build page writes it, then its code can be shown.', 'err');
+                                return;
+                            }
+                            showJs(n, mine);
+                        } else if (inRepeater(n)) {
+                            status('A part of the line items repeats on every row, so a function is not tied to its id.', 'err');
+                        } else {
+                            showNewFunction(n, ev, '');
+                        }
+                    }, null);
+            });
+        }
+        box.appendChild(grid);
+        var more = document.createElement('details');
+        more.className = 'evmore';
+        var sum = document.createElement('summary');
+        sum.textContent = 'More about the scripts of this part';
+        more.appendChild(sum);
+        jsPartSection(more, n);
+        box.appendChild(more);
+    }
+
+    /** The data source of a part by its name. */
+    function sourceNode(name) {
+        var hit = null;
+        walk(design, function (x) {
+            if (x.type === 'datasource' && x.name === name) {
+                hit = x;
+            }
+        });
+        return hit;
+    }
+
+    /** A data grid's columns from its data source's model (the table's columns). */
+    function columnsFromModel(n) {
+        var src = sourceNode(n.source);
+        if (!src || !src.model) {
+            status('Choose the data grid\'s data source, and its model, first.', 'err');
+            return;
+        }
+        api('columns', {model: src.model}).then(function (r) {
+            n.columns = (r.fields || []).filter(function (f) { return f.type !== 'password' && f.type !== 'file'; }).slice(0, 8)
+                .map(function (f) { return {field: f.name, label: f.label || f.name}; });
+            changed();
+            status('The grid shows ' + n.columns.length + ' columns of ' + r.table + '.', 'ok');
+        }).catch(fail);
+    }
+
+    /** A list of the model's columns to tick: each becomes a field bound to the data source (in its form). */
+    function fieldsForColumns(n, box) {
+        if (!n.model) {
+            status('Choose the data source\'s model first.', 'err');
+            return;
+        }
+        api('columns', {model: n.model}).then(function (r) {
+            var have = {};
+            walk(design, function (x) {
+                if (x.name && FIELD_TYPES.indexOf(x.type) >= 0) {
+                    have[x.name] = true;
+                }
+            });
+            var wrap = document.createElement('div');
+            wrap.className = 'fieldpick';
+            var h = document.createElement('h4');
+            h.textContent = 'Columns of ' + r.table;
+            wrap.appendChild(h);
+            var picks = [];
+            (r.fields || []).forEach(function (f) {
+                if (f.name === n.master_key) {
+                    return; // the master gives it
+                }
+                var l = document.createElement('label');
+                var c = document.createElement('input');
+                c.type = 'checkbox';
+                c.checked = !have[f.name] && f.type !== 'password';
+                c.disabled = !!have[f.name];
+                l.appendChild(c);
+                l.appendChild(document.createTextNode(' ' + f.name + ' (' + (KIND[f.type] || f.type) + ')' + (have[f.name] ? ' \u00b7 on the page' : '')));
+                wrap.appendChild(l);
+                picks.push([c, f]);
+            });
+            wrap.appendChild(actionButton('Add the ticked fields', function () {
+                var chosen = picks.filter(function (p) { return p[0].checked && !p[0].disabled; }).map(function (p) { return p[1]; });
+                if (!chosen.length) {
+                    return;
+                }
+                var form = null;
+                walk(design, function (x) {
+                    if (x.type === 'form' && x.datasource === n.name && !form) {
+                        form = x;
+                    }
+                });
+                if (!form) {
+                    form = prepare({type: 'form', datasource: n.name, children: [{type: 'navigator', source: n.name},
+                        {type: 'submit', text: 'Save'}]});
+                    kids(design).push(form);
+                }
+                var list = kids(form);
+                var at = list.length;
+                for (var k = 0; k < list.length; k++) {
+                    if (list[k].type === 'submit') {
+                        at = k;
+                        break;
+                    }
+                }
+                chosen.forEach(function (f, i) {
+                    var copy = JSON.parse(JSON.stringify(f));
+                    delete copy.id;
+                    list.splice(at + i, 0, prepare(copy));
+                });
+                changed();
+                status(chosen.length + ' fields bound to ' + n.name + ' were added to its form.', 'ok');
+            }));
+            box.appendChild(wrap);
+            wrap.scrollIntoView({block: 'nearest'});
+        }).catch(fail);
+    }
+
+    /** A new server event gets a method named after the part and the event; then its code opens. */
+    function openServerEvent(n, ev) {
+        n.server = n.server || {};
+        if (!n.server[ev]) {
+            var base = slug(partName(n) || n.text || n.label || n.type, '_').replace(/_([a-z0-9])/g, function (m, c) {
+                return c.toUpperCase();
+            }).replace(/^[0-9]+/, '') || 'part';
+            var name = base + cap(ev);
+            var taken = {};
+            walk(design, function (x) {
+                Object.keys(x.server || {}).forEach(function (k) { taken[x.server[k].toLowerCase()] = true; });
+            });
+            for (var k = 2; taken[name.toLowerCase()]; k++) {
+                name = base + cap(ev) + k;
+            }
+            n.server[ev] = name;
+            changed();
+        }
+        showServerCode(n, ev);
+    }
+
+    /** A server event's PHP in the code window: from the controller once built, else kept in the design. */
+    function showServerCode(n, ev) {
+        var token = ++jsToken;
+        jsPart = n;
+        jsSections = [];
+        var body = $('jsBody');
+        body.innerHTML = '<p class="muted">Reading the code ...</p>';
+        $('jsTitle').textContent = 'Server event On' + cap(ev) + ' of ' + partLabel(n);
+        $('jsSub').textContent = '';
+        $('jsInfo').textContent = '';
+        $('jsUpdate').disabled = true;
+        $('jsOpen').hidden = true;
+        $('jsModal').hidden = false;
+        api('servercode', {design: design, id: n.id, event: ev}).then(function (r) {
+            if (token !== jsToken) {
+                return;
+            }
+            $('jsSub').textContent = 'public function ' + r.method + '(Request $request) \u00b7 ' + (r.built ? r.file + ' from line '
+                + r.line : 'kept in the design until Build page writes it into ' + r.file);
+            body.innerHTML = '';
+            var sec = document.createElement('div');
+            sec.className = 'jssec';
+            sec.appendChild(ctx('$page = JrPage::from($request);', Math.max(1, (r.line || 2) - 1)));
+            var ed = codeEditor(r.code, r.line || 1);
+            sec.appendChild(ed);
+            sec.appendChild(ctx('return $page->response();', (r.line || 1) + r.code.split('\n').length + 1));
+            var note = document.createElement('div');
+            note.className = 'note muted';
+            note.style.fontSize = '11px';
+            note.innerHTML = 'The parts of the page by their names: <code>$page->quantity->value</code> reads a field; '
+                + '<code>$page->total->value = 12;</code> <code>$page->status->text = \'Done\';</code> '
+                + '<code>$page->details->visible = false;</code> <code>$page->save->enabled = false;</code> '
+                + '<code>$page->city->options = [\'sj\' => \'San Juan\'];</code> change them; '
+                + '<code>$page->message(\'Saved\', \'success\');</code> <code>$page->focus(\'name\');</code> '
+                + '<code>$page->refresh(\'customers\');</code>. Models, validation and anything Laravel can do work here too.';
+            sec.appendChild(note);
+            body.appendChild(sec);
+            jsSections.push({kind: 'server', textarea: ed.querySelector('textarea'), value: r.code, id: n.id, event: ev});
+            if (r.built) {
+                $('jsOpen').hidden = false;
+                $('jsOpen').onclick = function () {
+                    api('openfile', {file: r.file, line: r.line}).then(function (x) { status(x.message, 'ok'); }).catch(fail);
+                };
+            }
+            ed.querySelector('textarea').focus();
+        }, function (e) {
+            if (token === jsToken) {
+                body.innerHTML = '';
+                var er = document.createElement('p');
+                er.className = 'muted';
+                er.textContent = e.message;
+                body.appendChild(er);
+            }
+        });
+    }
+
     function renderProps() {
-        var box = $('tab-props');
-        box.innerHTML = '';
+        var outer = $('tab-props');
+        outer.innerHTML = '';
         var info = selId ? find(selId) : null;
+        inspectorHead(outer, info);
+        var box = document.createElement('div');
+        box.className = 'inspector';
+        outer.appendChild(box);
+        if (info && inspTab === 'events') {
+            renderEvents(box, info.node);
+            return;
+        }
         if (!info) {
             box.innerHTML = '<p class="muted">Click a part on the page to change it, or drag new parts from the left.</p>';
             if (pageHasGrid()) {
@@ -1377,6 +2294,24 @@
             } else if (u === 'mask') {
                 prop(box, 'mask', 'Pattern', 'text', n, {note: '9 = a digit, A = a letter, * = either; the rest is typed for '
                     + 'you. Checked again by the controller.', list: 'masks'});
+            } else if (u === 'range') {
+                prop(box, 'min', 'Lowest', 'text', n);
+                prop(box, 'max', 'Highest', 'text', n);
+                prop(box, 'step', 'Step', 'text', n, {note: 'The value sent is "low,high", for example 20,80.'});
+            } else if (u === 'autocomplete') {
+                prop(box, 'suggest', 'Suggestions (one a line)', 'area', n, {rows: 5, note: 'Shown as the user types; any text '
+                    + 'can still be typed.'});
+            } else if (u === 'speech') {
+                prop(box, 'lang', 'Language', 'text', n, {note: 'For example en-US or es-PR. Empty: the browser\'s. Needs a '
+                    + 'browser with speech recognition (Chrome, Edge).'});
+            } else if (u === 'wysiwyg') {
+                prop(box, 'height', 'Height (px)', 'text', n, {note: 'The value is HTML: show it with {!! clean(...) !!} only '
+                    + 'after cleaning it (it comes from the user).'});
+            } else if (u === 'daterange') {
+                var dr = document.createElement('p');
+                dr.className = 'muted';
+                dr.textContent = 'The value sent is "from - to", for example 2026-01-01 - 2026-01-31.';
+                box.appendChild(dr);
             } else if (u === 'signature') {
                 var sn = document.createElement('p');
                 sn.className = 'muted';
@@ -1454,6 +2389,19 @@
             if (t !== 'hidden') {
                 prop(box, 'readonly', 'Read only', 'check', n);
             }
+            var srcs = [];
+            walk(design, function (x) {
+                if (x.type === 'datasource' && x.name) {
+                    srcs.push(x.name);
+                }
+            });
+            if (srcs.length && t !== 'file' && t !== 'password' && !inRepeater(n)) {
+                prop(box, 'datasource', 'DataSource', 'select', n, {choices: [['', 'The form\'s (if it has one)'], ['none', 'None']]
+                    .concat(srcs.map(function (x) { return [x, x]; })), note: 'The data source whose records this field shows '
+                    + 'and saves (with the navigator).'});
+                prop(box, 'datafield', 'DataField', 'text', n, {list: colList(boundModel(n)), note: 'The model\'s column (the box lists '
+                    + 'them). Empty: the field\'s name.'});
+            }
             prop(box, 'rules', 'More Laravel rules', 'text', n, {note: 'Separated by |, for example: min:3|alpha_dash'});
         } else if (t === 'repeater') {
             prop(box, 'label', 'Label', 'text', n);
@@ -1495,6 +2443,16 @@
             p0.textContent = 'The headers of a tabs part, kept where the page has them. Change the tabs (titles, order) on the tabs part.';
             box.appendChild(p0);
         } else if (t === 'form') {
+            var fs = [];
+            walk(design, function (x) {
+                if (x.type === 'datasource' && x.name) {
+                    fs.push([x.name, x.name]);
+                }
+            });
+            if (fs.length) {
+                prop(box, 'datasource', 'DataSource', 'select', n, {choices: [['', '(none: the form posts as usual)']].concat(fs),
+                    note: 'Its fields show the data source\'s record, and Save (or the navigator) saves it through Ajax.'});
+            }
             prop(box, 'success', 'Message after saving', 'text', n, {note: 'Default: Saved.'});
             if ((design.kind || 'page') === 'page') {
                 prop(box, 'action', 'Send to (optional)', 'text', n, {note: 'Empty: the page\'s own controller. Or Blade, '
@@ -1506,6 +2464,179 @@
             p.className = 'muted';
             p.textContent = 'Where the form saves is set in the Page tab.';
             box.appendChild(p);
+        } else if (t === 'chart') {
+            var kinds = [['bar', 'Bar'], ['line', 'Line'], ['area', 'Area'], ['pie', 'Pie'], ['donut', 'Donut'], ['funnel', 'Funnel'],
+                ['polar', 'Polar (radar)'], ['bullet', 'Bullet'], ['sparkline', 'Sparkline'], ['treemap', 'Tree map'],
+                ['sankey', 'Sankey'], ['gauge', 'Circular gauge'], ['bargauge', 'Bar gauge'], ['lineargauge', 'Linear gauge']];
+            prop(box, 'kind', 'Kind', 'select', n, {choices: kinds});
+            prop(box, 'title', 'Title', 'text', n);
+            prop(box, 'height', 'Height (px, 0 = usual)', 'number', n);
+            prop(box, 'data', 'Numbers', 'select', n, {choices: [['fixed', 'Typed here'], ['model', 'From a model (the controller works '
+                + 'them out)']]});
+            var one = ONE_VALUE.indexOf(n.kind) >= 0;
+            if (n.data === 'model') {
+                prop(box, 'model', 'Model', 'select', n, {choices: modelChoices('(choose a model)')});
+                prop(box, 'measure', 'Measure', 'select', n, {choices: [['count', 'How many records'], ['sum', 'Sum of a column'],
+                    ['avg', 'Average of a column'], ['min', 'Smallest'], ['max', 'Largest']]});
+                if (n.measure && n.measure !== 'count') {
+                    prop(box, 'column', 'Of the column', 'text', n, {list: colList(n.model)});
+                }
+                if (n.kind === 'sankey') {
+                    prop(box, 'from', 'From (column)', 'text', n, {list: colList(n.model), note: 'Each record flows from this column\'s value...'});
+                    prop(box, 'to', 'To (column)', 'text', n, {list: colList(n.model), note: '...to this one\'s.'});
+                } else if (!one) {
+                    prop(box, 'period', 'Grouped by', 'select', n, {choices: [['', 'A column'], ['month', 'Month of a date'],
+                        ['day', 'Day of a date']]});
+                    if (n.period) {
+                        prop(box, 'date', 'Date column', 'text', n, {list: colList(n.model)});
+                        prop(box, 'periods', 'How many ' + (n.period === 'day' ? 'days' : 'months') + ' (to today)', 'number', n);
+                    } else {
+                        prop(box, 'group', 'Group column', 'text', n, {list: colList(n.model), note: 'For example status or category_id.'});
+                        prop(box, 'limit', 'Most groups', 'number', n);
+                    }
+                }
+            } else if (one) {
+                prop(box, 'value', 'Value', 'text', n);
+            } else {
+                prop(box, 'rows', n.kind === 'sankey' ? 'Flows (one a line: from > to = value)' : 'Values (one a line: label = value)',
+                    'area', n, {rows: 6,
+                        get: function () {
+                            return (n.rows || []).map(function (r) {
+                                return r.length >= 3 ? r[0] + ' > ' + r[1] + ' = ' + r[2] : r[0] + ' = ' + r[1];
+                            }).join('\n');
+                        },
+                        set: function (v) {
+                            n.rows = v.split('\n').map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) {
+                                var at = l.lastIndexOf('=');
+                                var label = at < 0 ? l : l.slice(0, at).trim();
+                                var val = at < 0 ? '0' : l.slice(at + 1).trim();
+                                var gt = label.indexOf('>');
+                                return gt > 0 && n.kind === 'sankey' ? [label.slice(0, gt).trim(), label.slice(gt + 1).trim(), val]
+                                    : [label, val];
+                            });
+                        }});
+            }
+            if (one) {
+                prop(box, 'min', 'Minimum', 'text', n);
+                prop(box, 'max', 'Maximum', 'text', n);
+                prop(box, 'target', 'Target (a mark)', 'text', n);
+            }
+        } else if (t === 'datagrid' || t === 'dbtext' || t === 'dbimage') {
+            var gs = [];
+            walk(design, function (x) {
+                if (x.type === 'datasource' && x.name) {
+                    gs.push([x.name, x.name]);
+                }
+            });
+            prop(box, 'source', 'DataSource', 'select', n, {choices: [['', '(choose)']].concat(gs)});
+            if (t === 'datagrid') {
+                prop(box, 'title', 'Title', 'text', n);
+                prop(box, 'columns', 'Columns (one a line: column = Label)', 'area', n, {rows: 6, note: 'relation.column shows a '
+                    + 'related record\'s column (country.name).',
+                    get: function () {
+                        return (n.columns || []).map(function (c) { return c.field + ' = ' + c.label; }).join('\n');
+                    },
+                    set: function (v) {
+                        n.columns = v.split('\n').map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) {
+                            var m = l.split('=');
+                            var f = m[0].trim().toLowerCase().replace(/[^a-z0-9_.]+/g, '_');
+                            return {field: f, label: m.length > 1 ? m.slice(1).join('=').trim() : f.replace(/[_.]/g, ' ')};
+                        });
+                    }});
+                box.appendChild(actionButton('Columns from the model', function () { columnsFromModel(n); }));
+                prop(box, 'page_size', 'Rows a page', 'number', n);
+                prop(box, 'search', 'Search box', 'check', n);
+                prop(box, 'filter', 'Filter builder (conditions with and / or)', 'check', n, {note: 'Only the grid\'s own '
+                    + 'columns; the server checks them.'});
+                prop(box, 'edit', 'Inline editing (double-click a cell)', 'check', n, {note: 'Only the columns of fields bound to the '
+                    + 'same data source change, with their rules.'});
+            } else {
+                prop(box, 'column', 'DataField', 'text', n, {list: colList(boundModel(n)), note: t === 'dbimage' ? 'The column with the picture\'s path (on the '
+                    + 'public disk) or its address.' : 'The column shown; relation.column shows a related record\'s column.'});
+                prop(box, 'label', 'Caption', 'text', n);
+                if (t === 'dbtext') {
+                    prop(box, 'format', 'Format', 'select', n, {choices: [['text', 'Text'], ['number', 'Number'], ['money', 'Money'],
+                        ['date', 'Date']]});
+                    prop(box, 'decimals', 'Decimals', 'number', n);
+                    prop(box, 'prefix', 'Before the value', 'text', n);
+                    prop(box, 'suffix', 'After the value', 'text', n);
+                } else {
+                    prop(box, 'width', 'Largest width (px)', 'number', n);
+                    prop(box, 'upload', 'Change picture button', 'check', n, {note: 'Uploads to the public disk and saves the '
+                        + 'path in the column (the record must be saved first).'});
+                }
+            }
+        } else if (t === 'datasource') {
+            prop(box, 'name', 'Name', 'text', n, {note: 'Fields and navigators use the data source by this name.',
+                set: function (v) { n.name = slug(v, '_').replace(/_([a-z0-9])/g, function (m, c) { return c.toUpperCase(); }); }});
+            prop(box, 'model', 'Model', 'select', n, {choices: modelChoices('(choose a model)'),
+                set: function (v) {
+                    var auto = !n.name || n.name === sourceName(n.model, n);
+                    n.model = v;
+                    if (auto) {
+                        // the name follows the model until it is changed by hand (parts using the old name follow it)
+                        var old = n.name;
+                        n.name = sourceName(v, n);
+                        walk(design, function (x) {
+                            ['source', 'datasource', 'master'].forEach(function (k) {
+                                if (old && x[k] === old && x !== n) {
+                                    x[k] = n.name;
+                                }
+                            });
+                        });
+                    }
+                }});
+            prop(box, 'order', 'Order by (column)', 'text', n, {list: colList(n.model), note: 'Empty: the key (id).'});
+            prop(box, 'dir', 'Direction', 'select', n, {choices: [['asc', 'Ascending'], ['desc', 'Descending']]});
+            var others = [];
+            walk(design, function (x) {
+                if (x.type === 'datasource' && x.name && x !== n) {
+                    others.push([x.name, x.name]);
+                }
+            });
+            if (others.length) {
+                prop(box, 'master', 'Master (follows)', 'select', n, {choices: [['', '(none)']].concat(others), note: 'Master-detail: '
+                    + 'only the records of the master\'s current record, such as a customer\'s orders.'});
+                if (n.master) {
+                    prop(box, 'master_key', 'Master key column', 'text', n, {list: colList(n.model), note: 'The column of this model with the master\'s key. '
+                        + 'Empty: the master model\'s name + _id. A new record gets it by itself.'});
+                }
+            }
+            box.appendChild(actionButton('Add fields for its columns...', function () { fieldsForColumns(n, box); }));
+            var dn = document.createElement('p');
+            dn.className = 'muted';
+            dn.textContent = 'Not shown on the page. Bind fields to it (their DataSource, or the form\'s), and add a Navigator. '
+                + 'The query is in the page\'s controller, in a block you can change (a where, a scope); it is kept.';
+            box.appendChild(dn);
+        } else if (t === 'navigator') {
+            var ns = [];
+            walk(design, function (x) {
+                if (x.type === 'datasource' && x.name) {
+                    ns.push([x.name, x.name]);
+                }
+            });
+            prop(box, 'source', 'DataSource', 'select', n, {choices: [['', '(choose)']].concat(ns)});
+            var all = ['first', 'prior', 'next', 'last', 'new', 'save', 'delete', 'refresh'];
+            all.forEach(function (k) {
+                var wrap = document.createElement('div');
+                wrap.className = 'prop check';
+                var l = document.createElement('label');
+                var c = document.createElement('input');
+                c.type = 'checkbox';
+                c.checked = (n.buttons || all).indexOf(k) >= 0;
+                c.addEventListener('change', function () {
+                    var cur = (n.buttons || all.slice()).filter(function (x) { return x !== k; });
+                    if (c.checked) {
+                        cur.push(k);
+                    }
+                    n.buttons = all.filter(function (x) { return cur.indexOf(x) >= 0; });
+                    changed();
+                });
+                l.appendChild(c);
+                l.appendChild(document.createTextNode('Button ' + k));
+                wrap.appendChild(l);
+                box.appendChild(wrap);
+            });
         } else if (t === 'tabs') {
             prop(box, 'look', 'Look', 'select', n, {choices: [['', 'Tabs'], ['accordion', 'Accordion (one section open)'],
                 ['steps', 'Steps with Next and Back (a wizard)']], note: 'Steps check the fields of a step before Next, and show '
@@ -1524,7 +2655,7 @@
                 prop(box, 'measure', 'Shows', 'select', n, {choices: [['count', 'How many records'], ['sum', 'The sum of a column'],
                     ['avg', 'The average of a column'], ['min', 'The smallest'], ['max', 'The largest']]});
                 if (n.measure && n.measure !== 'count') {
-                    prop(box, 'column', 'Column', 'text', n);
+                    prop(box, 'column', 'Column', 'text', n, {list: colList(n.model)});
                 }
                 prop(box, 'decimals', 'Decimals', 'number', n);
             } else {
@@ -1549,8 +2680,8 @@
         } else if (t === 'calendar') {
             prop(box, 'title', 'Title', 'text', n);
             prop(box, 'model', 'Records of the model', 'select', n, {choices: modelChoices('(choose a model)')});
-            prop(box, 'date', 'Date column', 'text', n, {note: 'A date or date and time column, for example starts_at.'});
-            prop(box, 'label', 'Column shown', 'text', n, {note: 'For example title or name.'});
+            prop(box, 'date', 'Date column', 'text', n, {list: colList(n.model), note: 'A date or date and time column, for example starts_at.'});
+            prop(box, 'label', 'Column shown', 'text', n, {list: colList(n.model), note: 'For example title or name.'});
             prop(box, 'route', 'Clicking opens (route name)', 'text', n, {note: 'Gets the record, for example visits.show. Empty: no link.'});
             prop(box, 'months', 'Months before and after today', 'number', n);
             prop(box, 'monday', 'Weeks start on Monday', 'check', n);
@@ -1629,8 +2760,13 @@
                 prop(box, 'page_size', 'Rows shown at a time (0 = all)', 'number', n, {note: 'With this on, set "Rows a page" to 0 so '
                     + 'the browser searches all the rows (good up to about a thousand).'});
             }
+        } else if (WIDGETS[t]) {
+            widgetProps(box, n, WIDGETS[t]);
         }
-        if (FIELD_TYPES.indexOf(t) >= 0 || t === 'form' || t === 'button' || t === 'submit') {
+        if (t !== 'col' && t !== 'tab' && !inRepeater(n)) {
+            layoutProps(box, n);
+        }
+        if (FIELD_TYPES.indexOf(t) >= 0 || ['form', 'button', 'submit', 'heading', 'paragraph', 'alert'].indexOf(t) >= 0) {
             advanced(box, n);
         }
         var del = actionButton('Remove', function () { remove(n.id); });
@@ -1638,16 +2774,78 @@
         if (t !== 'col' && t !== 'tab') {
             box.appendChild(del);
         }
+        inspectorHelp(outer, box);
+    }
+
+    /** A widget's Properties, from its description: typed rows or a model, its columns (lists of the model's columns). */
+    function widgetProps(box, n, w) {
+        var fromModel = n.data === 'model';
+        w.props.forEach(function (p) {
+            if (p.when === 'model' && !fromModel) {
+                return;
+            }
+            var extra = {note: p.note};
+            switch (p.kind) {
+                case 'num':
+                    prop(box, p.key, p.title, 'number', n, extra);
+                    break;
+                case 'bool':
+                    prop(box, p.key, p.title, 'check', n, extra);
+                    break;
+                case 'choice':
+                    extra.choices = p.choices;
+                    prop(box, p.key, p.title, 'select', n, extra);
+                    break;
+                case 'model':
+                    extra.choices = modelChoices('(choose a model)');
+                    prop(box, p.key, p.title, 'select', n, extra);
+                    break;
+                case 'column':
+                case 'columns':
+                    extra.list = colList(n.model);
+                    prop(box, p.key, p.title, 'text', n, extra);
+                    break;
+                default:
+                    prop(box, p.key, p.title, 'text', n, extra);
+            }
+        });
+        if (w.rows && !fromModel || !w.rows && w.linesTitle && (n.lines !== undefined || (w.make && w.make.lines))) {
+            prop(box, 'lines', w.linesTitle, 'area', n, {rows: 8});
+        }
+        if (w.help) {
+            var hp = document.createElement('p');
+            hp.className = 'muted';
+            hp.textContent = w.help;
+            box.appendChild(hp);
+        }
+        if (fromModel && n.edit) {
+            var sv = document.createElement('p');
+            sv.className = 'muted';
+            sv.textContent = 'Changes are saved through the page\'s route, only in the columns above; the code is in the '
+                + 'controller (a block you can change: a where, a policy check).';
+            box.appendChild(sv);
+        }
     }
 
     /** HTML attributes, the JavaScript connected to the part, and Aire. */
     function advanced(box, n) {
         var t = n.type;
         var attrs = n.attrs || {};
-        var h = document.createElement('h4');
-        h.textContent = 'JavaScript';
-        h.style.marginTop = '14px';
-        box.appendChild(h);
+        if (partEvents(t).length || serverEventsOf(t).length) {
+            var ev = actionButton('Events (server and JavaScript)...', function () {
+                inspTab = 'events';
+                renderProps();
+            });
+            ev.title = 'The Events tab: OnClick / OnChange run PHP on the server, jsOnClick ... run JavaScript';
+            box.appendChild(ev);
+        }
+        htmlSection(box, n, t, attrs);
+    }
+
+    /** The JavaScript connected to a part (the Events tab's "More about the scripts"). */
+    function jsPartSection(box, n) {
+        var t = n.type;
+        var attrs = n.attrs || {};
         var links = jsLinks(n.id);
         if (!links.length) {
             var none = document.createElement('p');
@@ -1717,6 +2915,10 @@
                     delete n.attrs[evKey];
                 }
             }});
+    }
+
+    /** The part's HTML: id, classes, more attributes, Aire. */
+    function htmlSection(box, n, t, attrs) {
         var h2 = document.createElement('h4');
         h2.textContent = 'HTML';
         h2.style.marginTop = '14px';
@@ -2425,7 +3627,7 @@
     function jsChanged() {
         return jsSections.filter(function (j) {
             return j.kind === 'attr' || j.kind === 'directive' ? j.input.value !== j.value
-                : j.kind === 'blade' || j.kind === 'part' || j.kind === 'new' ? j.textarea.value !== j.value
+                : j.kind === 'blade' || j.kind === 'part' || j.kind === 'new' || j.kind === 'server' ? j.textarea.value !== j.value
                 : j.textarea.value !== j.code.code;
         });
     }
@@ -2474,6 +3676,19 @@
                             attrs = true;
                             msgs.push(r.message);
                         });
+                }
+                if (j.kind === 'server') {
+                    return api('serverset', {design: design, id: j.id, event: j.event, code: j.textarea.value}).then(function (r) {
+                        if (!r.written) {
+                            var node = find(j.id);
+                            if (node) {
+                                node.node.server_code = node.node.server_code || {};
+                                node.node.server_code[j.event] = j.textarea.value;
+                                attrs = true;
+                            }
+                        }
+                        msgs.push(r.message);
+                    });
                 }
                 if (j.kind === 'directive') {
                     var v = j.input.value.trim();
@@ -2617,6 +3832,100 @@
 
     // ------------------------------------------------------------ the Page tab
 
+    var THEMES = [['', 'None (the app\'s own look)'], ['modern', 'Modern (white cards, indigo)'], ['soft', 'Soft (rounded, '
+        + 'violet, light gradient)'], ['corporate', 'Corporate (navy, square, crisp)'], ['dark', 'Dark'], ['minimal', 'Minimal (no '
+        + 'cards, black buttons)']];
+
+    /** The canvas wears the page's theme (the same jrtheme.css as the app). */
+    function themeClasses() {
+        if (!design || !design.theme) {
+            return '';
+        }
+        return ' jr-theme jr-theme-' + design.theme + (design.radius ? ' jr-radius-' + design.radius : '')
+            + (design.density === 'compact' ? ' jr-compact' : '') + (design.cards === false ? '' : ' jr-cards');
+    }
+
+    /** Page > Theme: the look of the page, its form and its parts. */
+    function themeSection(box) {
+        var h = document.createElement('div');
+        h.className = 'sechead';
+        h.textContent = 'Theme';
+        box.appendChild(h);
+        prop(box, 'theme', 'Theme', 'select', design, {choices: THEMES, note: 'Professional styles for the form, fields, buttons, '
+            + 'cards and tables (public/vendor/jrpilot/jrtheme.css). Works with Bootstrap, Tailwind or no CSS framework, and '
+            + 'before the app\'s CSS is built.', set: function (v) {
+                if (v) {
+                    design.theme = v;
+                } else {
+                    delete design.theme;
+                }
+            }});
+        if (!design.theme) {
+            return;
+        }
+        var wrap = document.createElement('div');
+        wrap.className = 'prop';
+        var lab = document.createElement('label');
+        lab.textContent = 'Accent color';
+        wrap.appendChild(lab);
+        var row = document.createElement('div');
+        row.className = 'colorrow';
+        var pick = document.createElement('input');
+        pick.type = 'color';
+        pick.value = design.accent || {modern: '#4f46e5', soft: '#7c3aed', corporate: '#0f4c81', dark: '#818cf8', minimal: '#111827'}[design.theme];
+        var reset = document.createElement('button');
+        reset.type = 'button';
+        reset.textContent = 'Theme\'s';
+        reset.title = 'Use the theme\'s own accent color';
+        pick.addEventListener('input', function () {
+            design.accent = pick.value;
+            dirty = true;
+            render();
+            schedulePreview();
+        });
+        pick.addEventListener('change', function () { changed(); });
+        reset.addEventListener('click', function () {
+            delete design.accent;
+            changed();
+            renderPage();
+        });
+        row.appendChild(pick);
+        row.appendChild(reset);
+        ['#4f46e5', '#0ea5e9', '#059669', '#e11d48', '#ea580c', '#7c3aed', '#0f4c81', '#111827'].forEach(function (c) {
+            var sw = document.createElement('span');
+            sw.className = 'swatch';
+            sw.style.background = c;
+            sw.title = c;
+            sw.addEventListener('click', function () {
+                design.accent = c;
+                changed();
+                renderPage();
+            });
+            row.appendChild(sw);
+        });
+        wrap.appendChild(row);
+        box.appendChild(wrap);
+        prop(box, 'radius', 'Corners', 'select', design, {choices: [['', 'As the theme has them'], ['none', 'Square'], ['small', 'Slightly '
+            + 'rounded'], ['medium', 'Rounded'], ['large', 'Very rounded']], set: function (v) {
+                if (v) {
+                    design.radius = v;
+                } else {
+                    delete design.radius;
+                }
+            }});
+        prop(box, 'density', 'Spacing', 'select', design, {choices: [['', 'Comfortable'], ['compact', 'Compact']], set: function (v) {
+            if (v) {
+                design.density = v;
+            } else {
+                delete design.density;
+            }
+        }});
+        if (design.cards === undefined) {
+            design.cards = true;
+        }
+        prop(box, 'cards', 'Forms and sections as cards', 'check', design);
+    }
+
     function renderPage() {
         var box = $('tab-page');
         box.innerHTML = '';
@@ -2641,6 +3950,9 @@
                 }
             }});
         prop(box, 'title', kind === 'module' ? 'Title of the list' : 'Title', 'text', design);
+        if (kind !== 'api') {
+            themeSection(box);
+        }
         prop(box, 'name', 'Design name', 'text', design, {note: 'Saved as resources/builder/NAME.json; routes are named after it.',
             set: function (v) { design.name = slug(v, '-'); }});
         prop(box, 'view', kind === 'module' ? 'Views folder' : 'Blade view', 'text', design, {note: kind === 'module'
@@ -2896,6 +4208,28 @@
             return s;
         });
     }
+
+    /**
+     * 0.24.0: back in the builder (after making a model or a migration in NetBeans), the lists of models and columns are
+     * asked again, so a new model shows in the Model boxes without opening the builder again.
+     */
+    var lastFocus = Date.now();
+    window.addEventListener('focus', function () {
+        if (Date.now() - lastFocus < 3000) {
+            return;
+        }
+        lastFocus = Date.now();
+        var before = JSON.stringify(server.models || []);
+        colCache = {};
+        api('state').then(function (s) {
+            var models = JSON.stringify(s.models || []);
+            server.models = s.models;
+            server.tables = s.tables;
+            if (models !== before) {
+                render();
+            }
+        }).catch(function () { /* the IDE closed the builder */ });
+    });
 
     function fillSelect(sel, first, items) {
         sel.innerHTML = '';

@@ -1,0 +1,273 @@
+<?php
+
+namespace App\Support\JrBuilder;
+
+use DateTimeInterface;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/**
+ * jrbuilder 1.2.0 - a data source of the Visual Builder (JR NetBeans Pilot): one record at a time of a query, for the
+ * fields bound to it and its navigator (first, prior, next, last, new, save, delete). Made by the plugin: building a
+ * page again writes this file again, so put your code in the page's controller (its data source query).
+ */
+class JrData
+{
+    /** Records counted for the position of a saved record (a larger table shows it as the first). */
+    public const MOST = 20000;
+
+    /**
+     * @param  array<string, string>  $fields  the page's field name => the model's column
+     */
+    public function __construct(private Builder $query, private array $fields, private string $order = '', private string $dir = 'asc')
+    {
+    }
+
+    /** Master-detail: the column of this source's model that holds the master record's key, and that key. */
+    private ?string $masterColumn = null;
+
+    private mixed $masterId = null;
+
+    public static function of(Builder $query, array $fields, string $order = '', string $dir = 'asc'): self
+    {
+        return new self($query, $fields, $order, $dir === 'desc' ? 'desc' : 'asc');
+    }
+
+    /** Only the records of the master's current record (none when the master has no record). */
+    public function master(string $column, mixed $id): static
+    {
+        $this->masterColumn = $column;
+        $this->masterId = $id === '' ? null : $id;
+        if ($this->masterId === null) {
+            $this->query->whereRaw('1 = 0');
+        } else {
+            $this->query->where($column, $this->masterId);
+        }
+
+        return $this;
+    }
+
+    /**
+     * A page of rows for a data grid: page, per, q (searched in the grid's columns), sort and dir (one of them).
+     *
+     * @param  array<int, string>  $columns  the grid's columns (relation.column shows a related record's column)
+     */
+    public function list(Request $request, array $columns): JsonResponse
+    {
+        $plain = array_values(array_filter($columns, fn ($c) => ! str_contains($c, '.')));
+        $q = clone $this->query;
+        $term = trim((string) $request->input('q', ''));
+        if ($term !== '' && $plain !== []) {
+            $q->where(function (Builder $w) use ($plain, $term) {
+                foreach ($plain as $c) {
+                    $w->orWhere($c, 'like', '%' . str_replace(['%', '_'], ['\\%', '\\_'], $term) . '%');
+                }
+            });
+        }
+        $filter = json_decode((string) $request->input('filter', ''), true);
+        if (is_array($filter) && $plain !== []) {
+            $q->where(fn (Builder $w) => $this->rules($w, $filter, $plain, 0));
+        }
+        $total = (clone $q)->count();
+        $per = max(1, min(200, (int) $request->input('per', 10)));
+        $pages = max(1, (int) ceil($total / $per));
+        $page = max(1, min($pages, (int) $request->input('page', 1)));
+        $sort = (string) $request->input('sort', '');
+        $dir = $request->input('dir') === 'desc' ? 'desc' : 'asc';
+        if (in_array($sort, $plain, true)) {
+            $q->orderBy($sort, $dir);
+        } elseif ($this->order !== '') {
+            $q->orderBy($this->order, $this->dir);
+        }
+        $q->orderBy($q->getModel()->getKeyName(), $this->dir);
+        $with = array_values(array_unique(array_map(fn ($c) => substr($c, 0, strrpos($c, '.')), array_diff($columns, $plain))));
+        $rows = [];
+        foreach ($q->with($with)->skip(($page - 1) * $per)->take($per)->get() as $row) {
+            $cells = [];
+            foreach ($columns as $c) {
+                $cells[$c] = $this->plain(str_contains($c, '.') ? data_get($row, $c) : $row->getAttribute($c));
+            }
+            $rows[] = ['id' => $row->getKey(), 'cells' => $cells];
+        }
+
+        return response()->json(['rows' => $rows, 'total' => $total, 'page' => $page, 'pages' => $pages, 'per' => $per]);
+    }
+
+    /**
+     * The filter builder's conditions: {op: and|or, rules: [{c: column, o: operator, v: value} or a group]}. Only the
+     * grid's own columns; the values are bound (never put in the SQL).
+     */
+    private function rules(Builder $w, array $group, array $plain, int $depth): void
+    {
+        $bool = ($group['op'] ?? 'and') === 'or' ? 'or' : 'and';
+        foreach (array_slice((array) ($group['rules'] ?? []), 0, 30) as $r) {
+            if (! is_array($r)) {
+                continue;
+            }
+            if (isset($r['rules'])) {
+                if ($depth < 3) {
+                    $w->where(fn (Builder $x) => $this->rules($x, $r, $plain, $depth + 1), null, null, $bool);
+                }
+                continue;
+            }
+            $c = (string) ($r['c'] ?? '');
+            if (! in_array($c, $plain, true)) {
+                continue;
+            }
+            $v = is_scalar($r['v'] ?? null) ? (string) $r['v'] : '';
+            $like = str_replace(['%', '_'], ['\\%', '\\_'], $v);
+            switch ((string) ($r['o'] ?? '=')) {
+                case '!=': $w->where($c, '!=', $v, $bool); break;
+                case '<': $w->where($c, '<', $v, $bool); break;
+                case '<=': $w->where($c, '<=', $v, $bool); break;
+                case '>': $w->where($c, '>', $v, $bool); break;
+                case '>=': $w->where($c, '>=', $v, $bool); break;
+                case 'contains': $w->where($c, 'like', '%' . $like . '%', $bool); break;
+                case 'notcontains': $w->where($c, 'not like', '%' . $like . '%', $bool); break;
+                case 'starts': $w->where($c, 'like', $like . '%', $bool); break;
+                case 'ends': $w->where($c, 'like', '%' . $like, $bool); break;
+                case 'empty': $w->where(fn (Builder $x) => $x->whereNull($c)->orWhere($c, ''), null, null, $bool); break;
+                case 'notempty': $w->where(fn (Builder $x) => $x->whereNotNull($c)->where($c, '!=', ''), null, null, $bool); break;
+                default: $w->where($c, '=', $v, $bool);
+            }
+        }
+    }
+
+    /** Saves one field of a record (a grid's cell), the value checked by the controller. */
+    public function saveOne(Request $request, string $field, mixed $value): JsonResponse
+    {
+        $row = (clone $this->query)->findOrFail($request->input('_jrui_id'));
+        $column = $this->fields[$field] ?? null;
+        abort_if($column === null, 422);
+        $row->setAttribute($column, is_array($value) && ! $row->hasCast($column) ? json_encode($value) : $value);
+        $row->save();
+
+        return $this->answer($row->fresh() ?? $row, $this->positionOf($row), (clone $this->query)->count(), 'Saved.');
+    }
+
+    /** Puts a stored picture's path in a column of the record (a bound image's upload). */
+    public function image(Request $request, string $column, string $path): JsonResponse
+    {
+        $row = (clone $this->query)->findOrFail($request->input('_jrui_id'));
+        $row->setAttribute($column, $path);
+        $row->save();
+
+        return $this->answer($row->fresh() ?? $row, $this->positionOf($row), (clone $this->query)->count(), 'Picture saved.');
+    }
+
+    /** The record asked for: go = first, prior, next, last (from position), or id. */
+    public function record(Request $request): JsonResponse
+    {
+        $count = (clone $this->query)->count();
+        $go = (string) $request->input('go', 'first');
+        $position = (int) $request->input('position', 0);
+        if ($go === 'id') {
+            $row = (clone $this->query)->find($request->input('id'));
+
+            return $row ? $this->answer($row, $this->positionOf($row), $count) : $this->answer(null, -1, $count);
+        }
+        $position = match ($go) {
+            'last' => $count - 1,
+            'next' => $position + 1,
+            'prior' => $position - 1,
+            'position' => $position,
+            default => 0,
+        };
+        $position = max(0, min($count - 1, $position));
+        $row = $count > 0 ? $this->ordered()->skip($position)->first() : null;
+
+        return $this->answer($row, $position, $count);
+    }
+
+    /** Saves the record (a new one when no id comes) with the checked values of the fields. */
+    public function save(Request $request, array $data): JsonResponse
+    {
+        $id = $request->input('_jrui_id');
+        $row = $id !== null && $id !== '' ? (clone $this->query)->findOrFail($id) : (clone $this->query)->getModel()->newInstance();
+        if ($this->masterColumn !== null && ! $row->exists) {
+            abort_if($this->masterId === null, 422, 'Choose the master record first.');
+            $row->setAttribute($this->masterColumn, $this->masterId); // a new detail belongs to the master's record
+        }
+        foreach ($this->fields as $field => $column) {
+            if (! array_key_exists($field, $data)) {
+                continue;
+            }
+            $value = $data[$field];
+            if (is_array($value) && ! $row->hasCast($column)) {
+                $value = json_encode($value);
+            }
+            $row->setAttribute($column, $value);
+        }
+        $row->save();
+
+        return $this->answer($row->fresh() ?? $row, $this->positionOf($row), (clone $this->query)->count(), 'Saved.');
+    }
+
+    /** Deletes the record and shows the one in its place. */
+    public function delete(Request $request): JsonResponse
+    {
+        $row = (clone $this->query)->findOrFail($request->input('_jrui_id'));
+        $position = $this->positionOf($row);
+        $row->delete();
+        $count = (clone $this->query)->count();
+        $position = max(0, min($count - 1, $position));
+        $next = $count > 0 ? $this->ordered()->skip($position)->first() : null;
+
+        return $this->answer($next, $next ? $position : -1, $count, 'Deleted.');
+    }
+
+    private function ordered(): Builder
+    {
+        $q = clone $this->query;
+        if ($this->order !== '') {
+            $q->orderBy($this->order, $this->dir);
+        }
+
+        return $q->orderBy($q->getModel()->getKeyName(), $this->dir);
+    }
+
+    private function positionOf(Model $row): int
+    {
+        $keys = $this->ordered()->limit(self::MOST)->pluck($row->getKeyName())->all();
+        $at = array_search($row->getKey(), $keys);
+
+        return $at === false ? 0 : (int) $at;
+    }
+
+    /** A value for the browser: dates as the inputs want them, JSON text as a list. */
+    private function plain(mixed $v): mixed
+    {
+        if ($v instanceof DateTimeInterface) {
+            return $v->format('H:i:s') === '00:00:00' ? $v->format('Y-m-d') : $v->format('Y-m-d\TH:i');
+        }
+        if (is_string($v) && $v !== '' && ($v[0] === '[' || $v[0] === '{') && is_array($decoded = json_decode($v, true))) {
+            return $decoded;
+        }
+        if ($v instanceof \BackedEnum) {
+            return $v->value;
+        }
+
+        return is_object($v) && ! method_exists($v, '__toString') ? null : (is_object($v) ? (string) $v : $v);
+    }
+
+    private function answer(?Model $row, int $position, int $count, string $message = ''): JsonResponse
+    {
+        $values = null;
+        if ($row) {
+            $values = [];
+            foreach ($this->fields as $field => $column) {
+                $values[$field] = $this->plain(str_contains($column, '.') ? data_get($row, $column) : $row->getAttribute($column));
+            }
+        }
+
+        return response()->json(array_filter([
+            'record' => $values,
+            'id' => $row?->getKey(),
+            'position' => $position,
+            'count' => $count,
+            'message' => $message,
+        ], fn ($v) => $v !== ''));
+    }
+}

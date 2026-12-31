@@ -130,6 +130,44 @@ public final class Regen {
     }
 
     /**
+     * The keep blocks of {@code before} put into {@code made} (blocks with the same name; an empty old block keeps the
+     * new text). No stamp is added. Names of old blocks with code that {@code made} has no place for go into {@code lost}.
+     */
+    public static String mergeKeeps(String made, String before, List<String> lost) {
+        if (before == null || before.isBlank()) {
+            return made;
+        }
+        Map<String, String> kept = keeps(before);
+        Map<String, String> places = keeps(made);
+        for (Map.Entry<String, String> k : kept.entrySet()) {
+            if (!k.getValue().isBlank() && !places.containsKey(k.getKey()) && lost != null) {
+                lost.add(k.getKey());
+            }
+        }
+        Matcher m = KEEP.matcher(made.replace("\r\n", "\n"));
+        StringBuilder b = new StringBuilder();
+        while (m.find()) {
+            String body = kept.getOrDefault(m.group(2), "");
+            m.appendReplacement(b, Matcher.quoteReplacement(m.group(1) + (body.isBlank() ? m.group(3) : body) + m.group(4)));
+        }
+        m.appendTail(b);
+        return b.toString();
+    }
+
+    /** {@code text} with the keep block {@code name} holding {@code body} (null when the file has no such block). */
+    public static String setKeep(String text, String name, String body) {
+        Matcher m = KEEP.matcher(text.replace("\r\n", "\n"));
+        while (m.find()) {
+            if (m.group(2).equals(name)) {
+                String b = body.endsWith("\n") || body.isEmpty() ? body : body + "\n";
+                String lf = text.replace("\r\n", "\n");
+                return lf.substring(0, m.start(3)) + b + lf.substring(m.end(3));
+            }
+        }
+        return null;
+    }
+
+    /**
      * The file made again: {@code before} (the file as it is, "" when new) and {@code made} (the new version, without
      * stamp). The result's text is null when the file must stay as it is.
      */

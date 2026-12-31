@@ -665,6 +665,17 @@ public final class BladeImporter {
                 includes(n, out, raw);
                 continue;
             }
+            if (!n.text() && n.tag.equals("div") && hasCls(n, "jr-theme") && !n.cls().contains("container")) {
+                // the page's theme wrapper (a frame read from a file): its parts, not a box
+                flushRaw(out, raw);
+                out.addAll(convert(n.kids, inForm, labelText));
+                continue;
+            }
+            if (!n.text() && n.tag.equals("div") && hasCls(n, "jr-grid")) {
+                flushRaw(out, raw);
+                out.addAll(gridBack(n, inForm, labelText));
+                continue;
+            }
             List<Object> parts = part(n, inForm, labelText);
             if (parts == null) {
                 String piece = n.text() ? src.substring(n.start, n.end) : slice(n);
@@ -675,10 +686,128 @@ public final class BladeImporter {
                 continue;
             }
             flushRaw(out, raw);
+            jrBack(n, parts);
             out.addAll(parts);
         }
         flushRaw(out, raw);
         return group(out);
+    }
+
+    private static final Pattern CELL_W = Pattern.compile("(?:^|\\s)(?:col-md-|md:col-span-|jr-w-)(\\d{1,2})(?:\\s|$)|grid-column:\\s*span\\s+(\\d{1,2})");
+    private static final Pattern CELL_O = Pattern.compile("(?:^|\\s)offset-md-(\\d{1,2})(?:\\s|$)");
+    private static final Pattern CELL_S = Pattern.compile("(?:^|\\s)jr-mb-(\\d)(?:\\s|$)|margin-bottom:\\s*([0-9.]+r?e?m?)");
+    private static final Pattern CELL_S_FW = Pattern.compile("(?:^|\\s)mb-(\\d)(?:\\s|$)");
+
+    /** 0.27.0: a grid of 12 columns written by the builder back into its parts, each with its width, offset and space. */
+    @SuppressWarnings("unchecked")
+    private List<Object> gridBack(Node grid, boolean inForm, String labelText) {
+        List<Object> out = new ArrayList<>();
+        int pendingOffset = 0;
+        boolean tw = grid.cls().contains("grid-cols-12");
+        for (Node k : grid.kids) {
+            if (k.text()) {
+                continue;
+            }
+            String look = k.cls() + " " + k.attr("style");
+            Matcher w = CELL_W.matcher(look);
+            int width = w.find() ? Integer.parseInt(w.group(1) != null ? w.group(1) : w.group(2)) : 12;
+            if (hasCls(k, "jr-gap")) {
+                pendingOffset += width;
+                continue;
+            }
+            Matcher o = CELL_O.matcher(look);
+            int offset = o.find() ? Integer.parseInt(o.group(1)) : pendingOffset;
+            pendingOffset = 0;
+            Matcher sp = CELL_S.matcher(look);
+            boolean own = sp.find(); // jr-mb-N: the builder's 0..5 as they are
+            if (!own) {
+                sp = CELL_S_FW.matcher(look);
+            }
+            Integer space = null;
+            if (own) {
+                space = sp.group(1) != null ? Integer.valueOf(sp.group(1)) : null;
+                if (space == null) {
+                    space = java.util.Arrays.asList("0", ".25rem", ".5rem", "1rem", "1.5rem", "3rem").indexOf(sp.group(2));
+                    space = space < 0 ? null : space;
+                }
+            } else if (sp.find()) {
+                if (sp.group(1) != null) {
+                    int m = Integer.parseInt(sp.group(1));
+                    // Tailwind mb-0 mb-1 mb-2 mb-4 mb-6 mb-8 are the builder's 0..5; Bootstrap's mb-0..mb-5 are as they are
+                    space = tw ? new int[] {0, 1, 2, 3, 3, 4, 4, 5, 5, 5}[m] : Math.min(5, m);
+                } else {
+                    space = java.util.Arrays.asList("0", ".25rem", ".5rem", "1rem", "1.5rem", "3rem").indexOf(sp.group(2));
+                    if (space < 0) {
+                        space = null;
+                    }
+                }
+            }
+            List<Object> parts = hasCls(k, "jr-cell") ? convert(k.kids, inForm, labelText) : convert(List.of(k), inForm, labelText);
+            for (Object x : parts) {
+                if (x instanceof Map) {
+                    Map<String, Object> m = (Map<String, Object>) x;
+                    if (width < 12) {
+                        m.put("cols", width);
+                    }
+                    if (offset > 0) {
+                        m.put("skip", offset);
+                    }
+                    if (space != null) {
+                        m.put("below", space);
+                    }
+                }
+            }
+            out.addAll(parts);
+        }
+        return out;
+    }
+
+    private static final Pattern EVENT_ROUTE = Pattern.compile("\\.events\\.([A-Za-z_][A-Za-z0-9_]*)['\"]");
+
+    /** A field, button or form written with server events or a data source binding gets them back as properties. */
+    @SuppressWarnings("unchecked")
+    private void jrBack(Node n, List<Object> parts) {
+        if (n.text() || parts.size() != 1 || !(parts.get(0) instanceof Map)) {
+            return;
+        }
+        Map<String, Object> part = (Map<String, Object>) parts.get(0);
+        String t = Design.type(part);
+        Node el;
+        if (t.equals("form")) {
+            el = first(n, k -> k.tag.equals("form"));
+        } else if (Design.FIELDS.contains(t) || t.equals("button") || t.equals("submit")) {
+            el = first(n, k -> k.has("data-jrui-bind") || k.has("data-jrui-server"));
+        } else {
+            return;
+        }
+        if (el != null) {
+            Map<String, Object> server = new LinkedHashMap<>();
+            for (String ev : el.attr("data-jrui-server").split("\\s+")) {
+                Matcher m = EVENT_ROUTE.matcher(el.attr("data-jrui-server-" + ev));
+                if (!ev.isEmpty() && m.find()) {
+                    server.put(ev, m.group(1));
+                }
+            }
+            if (!server.isEmpty()) {
+                part.put("server", server);
+            }
+            if (!el.attr("data-jrui-bind").isEmpty()) {
+                part.put("datasource", el.attr("data-jrui-bind"));
+                if (!el.attr("data-jrui-field").isEmpty()) {
+                    part.put("datafield", el.attr("data-jrui-field"));
+                }
+            }
+            if (t.equals("form") && !el.attr("data-jrui-source").isEmpty()) {
+                part.put("datasource", el.attr("data-jrui-source"));
+            }
+        }
+        if (part.get("attrs") instanceof Map) {
+            Map<String, Object> a = (Map<String, Object>) part.get("attrs");
+            a.keySet().removeIf(k -> k.startsWith("data-jrui"));
+            if (a.isEmpty()) {
+                part.remove("attrs");
+            }
+        }
     }
 
     private static final Pattern INCLUDE = Pattern.compile("@include(If)?\\s*\\(");
@@ -937,12 +1066,16 @@ public final class BladeImporter {
     }
 
     private static final Pattern JRUI_ASSETS = Pattern.compile("\\n?[ \\t]*(@once\\s*)?<link[^>]*vendor/jrpilot/jrui\\.css[^>]*>"
-            + "\\s*<script[^>]*vendor/jrpilot/jrui\\.js[^>]*>\\s*</script>(\\s*@endonce)?[ \\t]*");
+            + "\\s*<script[^>]*vendor/jrpilot/jrui\\.js[^>]*>\\s*</script>(\\s*<span hidden data-jrui-token=[^>]*></span>)?"
+            + "(\\s*@endonce)?[ \\t]*");
 
     /** The jrui script and look the builder adds by itself (they are written again when a jrui part is used). */
     static String withoutJruiAssets(String text) {
-        return JRUI_ASSETS.matcher(text).replaceAll("");
+        return GRID_STYLE.matcher(JRUI_ASSETS.matcher(text).replaceAll("")).replaceAll("");
     }
+
+    /** The grid's own CSS (BladeWriter.GRID_CSS): written by the builder with every grid, not a part. */
+    private static final Pattern GRID_STYLE = Pattern.compile("(?s)[ \\t]*@once\\s*<style>\\.jr-grid\\{.*?</style>\\s*@endonce[ \\t]*\\n?");
 
     /** The first element under n (n included) that matches. */
     private static Node first(Node n, java.util.function.Predicate<Node> test) {
@@ -969,6 +1102,90 @@ public final class BladeImporter {
      * image, calendar, file manager); null when n is none of them. What the code does not show (a stat's model,
      * a calendar's columns) comes back from the part's design when its code is edited.
      */
+    /** 0.24.0: a jrui widget back into its part: its settings, its typed rows and the parts it holds. */
+    private Map<String, Object> widget(Node n, String type, boolean inForm) {
+        Widgets.Spec s = Widgets.ALL.get(type);
+        Map<String, Object> w = Json.obj("type", type);
+        for (Widgets.Prop p : s.props) {
+            String a = "data-jrui-" + p.key.replace('_', '-');
+            if (!n.has(a)) {
+                continue;
+            }
+            String v = n.attr(a).replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&#39;", "'")
+                    .replace("&amp;", "&");
+            if (p.kind.equals("bool")) {
+                w.put(p.key, v.equals("1"));
+            } else if (p.kind.equals("num") && v.matches("-?\\d+")) {
+                w.put(p.key, Integer.parseInt(v));
+            } else {
+                w.put(p.key, v);
+            }
+        }
+        if (n.has("data-jrui-wname")) {
+            w.put("wname", n.attr("data-jrui-wname"));
+        }
+        if (n.has("data-jrui-save")) {
+            w.put("edit", true);
+        }
+        if (!n.attr("id").isEmpty()) {
+            w.put("html_id", n.attr("id"));
+        }
+        Node sc = null;
+        for (Node k : n.kids) {
+            if (!k.text() && k.tag.equals("script")) {
+                sc = k; // its own rows (not those of a widget inside it)
+            }
+        }
+        String body = sc == null ? "" : inner(sc).strip();
+        if (body.startsWith("@json(")) {
+            w.put("data", "model");
+        } else if (body.startsWith("{")) {
+            Object j = Json.parse(body.replace("<\\/", "</").replace("@{{", "{{").replace("@@", "@"));
+            if (j instanceof Map && ((Map<?, ?>) j).get("lines") instanceof List) {
+                List<String> lines = new ArrayList<>();
+                ((List<?>) ((Map<?, ?>) j).get("lines")).forEach(x -> lines.add(String.valueOf(x)));
+                w.put("lines", String.join("\n", lines));
+            }
+        }
+        if (s.container) {
+            Node b = null;
+            for (Node k : n.kids) {
+                if (!k.text() && hasCls(k, "jrui-w-body")) {
+                    b = k;
+                }
+            }
+            List<Node> kids = new ArrayList<>();
+            if (b != null) {
+                for (Node k : b.kids) {
+                    if (!k.text() && hasCls(k, "jrui-pane")) {
+                        List<Object> pane = convert(k.kids, inForm, "");
+                        if (pane.size() == 1) {
+                            kids.add(null);
+                            w.computeIfAbsent("children", x -> new ArrayList<>());
+                            @SuppressWarnings("unchecked")
+                            List<Object> ch = (List<Object>) w.get("children");
+                            ch.add(pane.get(0));
+                        } else {
+                            @SuppressWarnings("unchecked")
+                            List<Object> ch = (List<Object>) w.computeIfAbsent("children", x -> new ArrayList<>());
+                            ch.add(Json.obj("type", "card", "title", "", "children", pane));
+                        }
+                    } else {
+                        kids.add(k);
+                    }
+                }
+            }
+            kids.removeIf(java.util.Objects::isNull);
+            if (!kids.isEmpty()) {
+                @SuppressWarnings("unchecked")
+                List<Object> ch = (List<Object>) w.computeIfAbsent("children", x -> new ArrayList<>());
+                ch.addAll(convert(kids, inForm, ""));
+            }
+            w.putIfAbsent("children", new ArrayList<>());
+        }
+        return w;
+    }
+
     private List<Object> jruiPart(Node n, boolean inForm) {
         String tag = n.tag;
         String jr = n.attr("data-jrui");
@@ -999,6 +1216,116 @@ public final class BladeImporter {
                         body == null ? new ArrayList<>() : convert(body.kids, inForm, "")));
             }
             return List.of(Json.obj("type", "tabs", "look", jr, "children", tabs));
+        }
+        if (jr.equals("datasource") && tag.equals("div")) {
+            Map<String, Object> ds = Json.obj("type", "datasource", "name", n.attr("data-jrui-name"));
+            if (!n.attr("data-jrui-master").isEmpty()) {
+                ds.put("master", n.attr("data-jrui-master"));
+            }
+            return List.of(ds);
+        }
+        if (Widgets.is(jr) && tag.equals("div")) {
+            return List.of(widget(n, jr, inForm));
+        }
+        if (jr.equals("chart") && tag.equals("div")) {
+            Map<String, Object> c = Json.obj("type", "chart", "kind", n.attr("data-jrui-kind"), "title", n.attr("data-jrui-title")
+                    .replace("&quot;", "\"").replace("&amp;", "&"));
+            if (n.attr("data-jrui-height").matches("\\d+")) {
+                c.put("height", Integer.parseInt(n.attr("data-jrui-height")));
+            }
+            for (String k : new String[] {"min", "max", "target"}) {
+                if (!n.attr("data-jrui-" + k).isEmpty()) {
+                    c.put(k, n.attr("data-jrui-" + k));
+                }
+            }
+            Node sc = first(n, k -> k.tag.equals("script"));
+            String body = sc == null ? "" : inner(sc).strip();
+            if (body.startsWith("@json(")) {
+                c.put("data", "model"); // the model, column and measure come back from the design (Edit code)
+            } else if (body.startsWith("{")) {
+                Object parsed = Json.parse(body.replace("<\\/", "</").replace("@{{", "{{").replace("@@", "@"));
+                if (parsed instanceof Map) {
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> j = (Map<String, Object>) parsed;
+                    List<Object> rows = new ArrayList<>();
+                    if (j.get("links") instanceof List) {
+                        for (Object o : (List<?>) j.get("links")) {
+                            rows.add(o);
+                        }
+                    } else if (j.get("labels") instanceof List) {
+                        List<?> ls = (List<?>) j.get("labels");
+                        List<?> vs = j.get("values") instanceof List ? (List<?>) j.get("values") : List.of();
+                        for (int i = 0; i < ls.size(); i++) {
+                            rows.add(new ArrayList<>(List.of(String.valueOf(ls.get(i)), i < vs.size() ? String.valueOf(vs.get(i)) : "0")));
+                        }
+                    }
+                    if (j.containsKey("value")) {
+                        c.put("value", String.valueOf(j.get("value")));
+                    }
+                    c.put("rows", rows);
+                    c.put("data", "fixed");
+                }
+            }
+            return List.of(c);
+        }
+        if (jr.equals("datagrid") && tag.equals("div")) {
+            List<Object> cols = new ArrayList<>();
+            boolean edit = false;
+            String colsJson = n.attr("data-jrui-columns").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">")
+                    .replace("&#39;", "'").replace("@@", "@").replace("@{{", "{{").replace("&amp;", "&");
+            Object parsed = Json.parse(colsJson.isEmpty() ? "[]" : colsJson);
+            for (Object o : parsed instanceof List ? (List<?>) parsed : List.of()) {
+                if (o instanceof Map) {
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> c = (Map<String, Object>) o;
+                    cols.add(Json.obj("field", Json.str(c, "f", ""), "label", Json.str(c, "l", "")));
+                    edit |= c.containsKey("edit");
+                }
+            }
+            Map<String, Object> g = Json.obj("type", "datagrid", "source", n.attr("data-jrui-source"), "title", "", "columns", cols,
+                    "search", !n.attr("data-jrui-search").equals("0"));
+            if (n.attr("data-jrui-filter").equals("1")) {
+                g.put("filter", true);
+            }
+            if (n.attr("data-jrui-page").matches("\\d+")) {
+                g.put("page_size", Integer.parseInt(n.attr("data-jrui-page")));
+            }
+            if (edit || n.has("data-jrui-cell")) {
+                g.put("edit", true);
+            }
+            return List.of(g);
+        }
+        if (jr.equals("dbimage") && tag.equals("figure")) {
+            Node cap = first(n, k -> k.tag.equals("figcaption"));
+            Map<String, Object> im = Json.obj("type", "dbimage", "source", n.attr("data-jrui-bind"), "column", n.attr("data-jrui-field"),
+                    "label", cap == null ? "" : clean(inner(cap)), "upload", n.attr("data-jrui-upload").equals("1"));
+            if (n.attr("data-jrui-width").matches("\\d+")) {
+                im.put("width", Integer.parseInt(n.attr("data-jrui-width")));
+            }
+            return List.of(im);
+        }
+        if (tag.equals("div") && hasCls(n, "jrui-dbtext")) {
+            Node v = first(n, k -> k.has("data-jrui-show"));
+            Node lab = first(n, k -> hasCls(k, "jrui-dbtext-label"));
+            Node wrap = first(n, k -> hasCls(k, "jrui-dbtext-value"));
+            if (v == null) {
+                return null;
+            }
+            String around = wrap == null ? "" : inner(wrap);
+            int at = around.indexOf("<span");
+            int end = around.lastIndexOf("</span>");
+            Map<String, Object> t = Json.obj("type", "dbtext", "source", v.attr("data-jrui-bind"), "column", v.attr("data-jrui-field"),
+                    "label", lab == null ? "" : clean(inner(lab)), "prefix", at > 0 ? clean(around.substring(0, at)) : "",
+                    "suffix", end >= 0 ? clean(around.substring(end + 7)) : "", "format", v.attr("data-jrui-format").isEmpty()
+                    ? "text" : v.attr("data-jrui-format"));
+            if (v.attr("data-jrui-decimals").matches("\\d+")) {
+                t.put("decimals", Integer.parseInt(v.attr("data-jrui-decimals")));
+            }
+            return List.of(t);
+        }
+        if (jr.equals("navigator") && tag.equals("div")) {
+            return List.of(Json.obj("type", "navigator", "source", n.attr("data-jrui-source"), "buttons",
+                    new ArrayList<>(List.of(n.attr("data-jrui-buttons").split(",")))));
         }
         if (jr.equals("calendar") && tag.equals("div")) {
             return List.of(Json.obj("type", "calendar", "title", "", "monday", n.attr("data-jrui-start").equals("monday")));

@@ -1,0 +1,94 @@
+<?php
+
+namespace App\Support\JrBuilder;
+
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+
+/**
+ * jrbuilder 1.2.0 - the numbers of the Visual Builder's charts and gauges (JR NetBeans Pilot). Made by the plugin:
+ * building a page again writes this file again, so put your code in the page's controller (its chart queries).
+ *
+ * Each method gives what the chart draws: ['labels' => [...], 'values' => [...]] (or 'value', or 'links').
+ * measure: count, sum, avg, min or max (of $column; count needs none).
+ */
+class JrChart
+{
+    /** One value per group of a column: by($query, 'status', 'sum', 'total'). */
+    public static function by(Builder $query, string $group, string $measure = 'count', string $column = '', int $limit = 12): array
+    {
+        $agg = self::aggregate($measure, $column);
+        $rows = (clone $query)->toBase()->selectRaw($query->getQuery()->getGrammar()->wrap($group) . ' as jr_label, ' . $agg . ' as jr_value')
+            ->groupBy($group)->orderByDesc('jr_value')->limit(max(1, min(100, $limit)))->get();
+
+        return [
+            'labels' => $rows->map(fn ($r) => $r->jr_label === null ? '(none)' : (string) $r->jr_label)->all(),
+            'values' => $rows->map(fn ($r) => round((float) $r->jr_value, 2))->all(),
+        ];
+    }
+
+    /** One value per month (or day) of a date column, the last $periods of them, empty periods as 0. */
+    public static function over(Builder $query, string $date, string $period = 'month', int $periods = 12, string $measure = 'count', string $column = ''): array
+    {
+        $periods = max(1, min(366, $periods));
+        $day = $period === 'day';
+        $start = $day ? now()->subDays($periods - 1)->startOfDay() : now()->subMonths($periods - 1)->startOfMonth();
+        $cols = array_values(array_unique(array_filter([$date, $column])));
+        $rows = (clone $query)->where($date, '>=', $start)->get($cols);
+        $groups = $rows->groupBy(fn ($r) => $r->{$date} ? Carbon::parse($r->{$date})->format($day ? 'Y-m-d' : 'Y-m') : '');
+        $labels = [];
+        $values = [];
+        for ($i = 0; $i < $periods; $i++) {
+            $at = $day ? $start->copy()->addDays($i) : $start->copy()->addMonths($i);
+            $key = $at->format($day ? 'Y-m-d' : 'Y-m');
+            $g = $groups->get($key, collect());
+            $labels[] = $at->format($day ? 'M j' : 'M Y');
+            $values[] = round((float) self::reduce($g->pluck($column)->all(), $measure, $g->count()), 2);
+        }
+
+        return ['labels' => $labels, 'values' => $values];
+    }
+
+    /** One number (a gauge, a sparkline's last value): value($query, 'avg', 'score'). */
+    public static function value(Builder $query, string $measure = 'count', string $column = ''): array
+    {
+        $v = $measure === 'count' ? (clone $query)->count() : (clone $query)->{$measure}($column);
+
+        return ['value' => round((float) $v, 2)];
+    }
+
+    /** Flows from one column's values to another's (a sankey chart): links($query, 'from', 'to', 'sum', 'amount'). */
+    public static function links(Builder $query, string $from, string $to, string $measure = 'count', string $column = '', int $limit = 40): array
+    {
+        $g = $query->getQuery()->getGrammar();
+        $rows = (clone $query)->toBase()->selectRaw($g->wrap($from) . ' as jr_from, ' . $g->wrap($to) . ' as jr_to, '
+            . self::aggregate($measure, $column) . ' as jr_value')->groupBy($from, $to)->orderByDesc('jr_value')
+            ->limit(max(1, min(200, $limit)))->get();
+
+        return ['links' => $rows->map(fn ($r) => [(string) $r->jr_from, (string) $r->jr_to, round((float) $r->jr_value, 2)])
+            ->filter(fn ($l) => $l[0] !== $l[1])->values()->all()];
+    }
+
+    private static function aggregate(string $measure, string $column): string
+    {
+        $m = in_array($measure, ['sum', 'avg', 'min', 'max'], true) ? $measure : 'count';
+        if ($m === 'count' || $column === '' || ! preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $column)) {
+            return 'count(*)';
+        }
+
+        return $m . '(' . $column . ')';
+    }
+
+    private static function reduce(array $values, string $measure, int $count): float
+    {
+        $nums = array_map('floatval', array_filter($values, fn ($v) => $v !== null && $v !== ''));
+
+        return match ($measure) {
+            'sum' => array_sum($nums),
+            'avg' => $nums ? array_sum($nums) / count($nums) : 0,
+            'min' => $nums ? min($nums) : 0,
+            'max' => $nums ? max($nums) : 0,
+            default => $count,
+        };
+    }
+}

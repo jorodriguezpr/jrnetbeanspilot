@@ -61,9 +61,48 @@ public final class Design {
     /** Fields that send a list. */
     public static final Set<String> MANY = Set.of("multiselect", "checkboxes");
     /** box = an element of a page read from a file, kept as written (its tag and attributes) around its parts. */
-    public static final Set<String> CONTAINERS = Set.of("form", "card", "row", "col", "tabs", "tab", "box");
-    public static final Set<String> OTHERS = Set.of("heading", "paragraph", "divider", "alert", "button", "submit",
-            "table", "html", "tabnav", "include", "stat", "progress", "image", "calendar", "files");
+    public static final Set<String> CONTAINERS = union(Set.of("form", "card", "row", "col", "tabs", "tab", "box"),
+            Widgets.CONTAINERS);
+    public static final Set<String> OTHERS = union(Set.of("heading", "paragraph", "divider", "alert", "button", "submit",
+            "table", "html", "tabnav", "include", "stat", "progress", "image", "calendar", "files", "datasource",
+            "navigator", "datagrid", "dbtext", "dbimage", "chart"), Widgets.ALL.keySet());
+    /**
+     * A model's class name as the design keeps it. A valid PHP class name is kept as it is written: Order_item and
+     * tbl_customer are real classes (StudlyCase would make OrderItem and TblCustomer, classes that do not exist, so
+     * their data sources could not save). Only a name typed with spaces or dashes ("customer order") becomes StudlyCase.
+     */
+    public static String modelName(String raw) {
+        String t = raw == null ? "" : raw.strip();
+        if (t.matches("[A-Za-z_][A-Za-z0-9_]*")) {
+            // kept as written; only a plain lowercase word typed for a new model ("customer") gets its capital
+            return t.contains("_") || !Character.isLowerCase(t.charAt(0)) ? t : Inflector.studly(t);
+        }
+        return Inflector.studly(t.replaceAll("[^A-Za-z0-9_\\s\\-]", "")).replaceAll("[^A-Za-z0-9_]", "");
+    }
+
+    private static Set<String> union(Set<String> a, Set<String> b) {
+        Set<String> out = new java.util.LinkedHashSet<>(a);
+        out.addAll(b);
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    /** The kinds of the chart part. */
+    public static final List<String> CHART_KINDS = List.of("bar", "line", "area", "pie", "donut", "funnel", "polar",
+            "bullet", "sparkline", "treemap", "gauge", "bargauge", "lineargauge", "sankey");
+    /** Chart kinds that show one number (with min, max and a target). */
+    public static final Set<String> ONE_VALUE = Set.of("gauge", "bullet", "lineargauge");
+    /** Field types a data grid's cell can change (one value, typed in a box). */
+    public static final Set<String> GRID_EDIT = Set.of("text", "email", "number", "tel", "url", "date", "time", "color",
+            "textarea", "notes", "select", "radio");
+    /** Parts that show a data source's records (and need its source). */
+    public static final Set<String> DATA_PARTS = Set.of("navigator", "datagrid", "dbtext", "dbimage");
+    /** The buttons a navigator can have, in their order. */
+    public static final List<String> NAV_BUTTONS = List.of("first", "prior", "next", "last", "new", "save", "delete",
+            "refresh");
+    /** Controller methods a server event or a data source cannot be named (the page's own). */
+    public static final Set<String> RESERVED = Set.of("show", "store", "files", "uploadfiles", "downloadfile", "deletefile",
+            "filefolder", "filepath", "filename", "middleware", "callaction", "authorize", "validate", "dispatch",
+            "index", "create", "edit", "update", "destroy");
     /**
      * Components of the jrui library (public/vendor/jrpilot/jrui.js) a field can use ("ui"), with the field
      * types each sits on: the field keeps its type, so saving, rules and columns stay those of that type.
@@ -73,7 +112,11 @@ public final class Design {
             Map.entry("money", Set.of("number")), Map.entry("tags", Set.of("text")),
             Map.entry("mask", Set.of("text", "tel")), Map.entry("search", Set.of("select", "multiselect")),
             Map.entry("strength", Set.of("password")), Map.entry("dropzone", Set.of("file")),
-            Map.entry("markdown", Set.of("textarea", "notes")), Map.entry("signature", Set.of("textarea")));
+            Map.entry("markdown", Set.of("textarea", "notes")), Map.entry("signature", Set.of("textarea")),
+            // 0.26.0
+            Map.entry("wysiwyg", Set.of("textarea", "notes")), Map.entry("daterange", Set.of("text")),
+            Map.entry("range", Set.of("text")), Map.entry("autocomplete", Set.of("text")),
+            Map.entry("speech", Set.of("text", "textarea", "notes")), Map.entry("dropdownbox", Set.of("select", "multiselect")));
     /** The looks of a tabs part: tabs, an accordion, or steps with Next and Back. */
     public static final Set<String> LOOKS = Set.of("tabs", "accordion", "steps");
     /** What a stat card shows of its model. */
@@ -256,6 +299,7 @@ public final class Design {
     public static List<String> normalize(Map<String, Object> d) {
         List<String> warn = new ArrayList<>();
         d.put("schema", VERSION);
+        fixTheme(d);
         String title = Json.str(d, "title", "").strip();
         String name = slug(Json.str(d, "name", ""), "-");
         if (name.isEmpty()) {
@@ -296,7 +340,7 @@ public final class Design {
         if (!SAVE.contains(save)) {
             save = "none";
         }
-        String model = Inflector.studly(Json.str(d, "model", "").replaceAll("[^A-Za-z0-9_]", ""));
+        String model = modelName(Json.str(d, "model", ""));
         if (!save.equals("none") && model.isEmpty()) {
             warn.add("Saving needs a model name: the form will not save until one is chosen.");
             save = "none";
@@ -337,6 +381,18 @@ public final class Design {
             dropParts(d, Set.of("calendar"), "@@ needs its page's controller: a modal has none, so it was left out.", warn,
                     told);
         }
+        widgetNames(d, kind.equals("page") && !Json.str(d, "stack", "blade").equals("livewire")
+                && !Json.bool(d, "only_view", false), kind.equals("modal") || Json.bool(d, "only_view", false), warn);
+        if (kind.equals("modal") || Json.bool(d, "only_view", false)) {
+            for (Map<String, Object> n : all(d)) {
+                if (type(n).equals("chart") && Json.str(n, "data", "").equals("model")) {
+                    n.put("data", "fixed");
+                    warn.add("A chart's numbers from a model need the page's controller: it shows its typed values instead.");
+                }
+            }
+        }
+        fixServerAndData(d, kind.equals("page") && !Json.str(d, "stack", "blade").equals("livewire")
+                && !Json.bool(d, "only_view", false), warn, told);
         Set<String> folders = new HashSet<>();
         for (Map<String, Object> fm : fileManagers(d)) {
             String f = Json.str(fm, "folder", "files");
@@ -430,7 +486,7 @@ public final class Design {
                 n.put("children", fixRows(n, ids, next, warn));
                 n.put("min_rows", Math.max(0, Math.min(100, Json.num(n, "min_rows", 1))));
                 n.put("max_rows", Math.max(1, Math.min(500, Json.num(n, "max_rows", 50))));
-                n.put("model", Inflector.studly(Json.str(n, "model", "").replaceAll("[^A-Za-z0-9_]", "")));
+                n.put("model", modelName(Json.str(n, "model", "")));
             }
             if (t.equals("html")) {
                 n.put("html", Json.str(n, "html", ""));
@@ -450,6 +506,10 @@ public final class Design {
                 fixTable(n);
             }
             fixComponent(n, t);
+            fixLayout(n, t, parentType);
+            if (Widgets.is(t)) {
+                Widgets.normalize(n, Widgets.ALL.get(t));
+            }
             if (t.equals("button") || t.equals("submit")) {
                 String text = Json.str(n, "text", "").strip();
                 n.put("text", text.isEmpty() ? (t.equals("submit") ? "Save" : "Button") : text);
@@ -609,7 +669,7 @@ public final class Design {
             n.put("options", opts);
             Map<String, Object> src = source(n);
             if (src != null) {
-                src.put("model", Inflector.studly(Json.str(src, "model", "").replaceAll("[^A-Za-z0-9_]", "")));
+                src.put("model", modelName(Json.str(src, "model", "")));
                 src.put("label", slug(Json.str(src, "label", "name"), "_"));
                 src.put("value", slug(Json.str(src, "value", "id"), "_"));
             } else {
@@ -730,7 +790,7 @@ public final class Design {
                 break;
             case "stat": {
                 n.put("label", Json.str(n, "label", "").isBlank() ? "Total" : Json.str(n, "label", "").strip());
-                n.put("model", Inflector.studly(Json.str(n, "model", "").replaceAll("[^A-Za-z0-9_]", "")));
+                n.put("model", modelName(Json.str(n, "model", "")));
                 String m = Json.str(n, "measure", "count");
                 n.put("measure", MEASURES.contains(m) ? m : "count");
                 n.put("column", slug(Json.str(n, "column", ""), "_"));
@@ -765,13 +825,142 @@ public final class Design {
             }
             case "calendar": {
                 n.put("title", Json.str(n, "title", "").strip());
-                n.put("model", Inflector.studly(Json.str(n, "model", "").replaceAll("[^A-Za-z0-9_]", "")));
+                n.put("model", modelName(Json.str(n, "model", "")));
                 n.put("date", slug(Json.str(n, "date", ""), "_"));
                 n.put("label", slug(Json.str(n, "label", ""), "_"));
                 String route = Json.str(n, "route", "").strip();
                 n.put("route", route.matches("[A-Za-z0-9_.\\-]+") ? route : "");
                 n.put("monday", Json.bool(n, "monday", false));
                 n.put("months", Math.max(1, Math.min(36, Json.num(n, "months", 12))));
+                break;
+            }
+            case "datasource": {
+                String model = modelName(Json.str(n, "model", ""));
+                n.put("model", model);
+                String name = Inflector.camel(slug(Json.str(n, "name", ""), "_"));
+                if (name.isEmpty()) {
+                    name = model.isEmpty() ? "records" : Inflector.camel(Inflector.table(model));
+                }
+                n.put("name", name);
+                n.put("order", slug(Json.str(n, "order", ""), "_"));
+                n.put("dir", Json.str(n, "dir", "asc").equals("desc") ? "desc" : "asc");
+                String master = Inflector.camel(slug(Json.str(n, "master", ""), "_"));
+                if (master.isEmpty()) {
+                    n.remove("master");
+                    n.remove("master_key");
+                } else {
+                    n.put("master", master);
+                    n.put("master_key", slug(Json.str(n, "master_key", ""), "_"));
+                }
+                break;
+            }
+            case "chart": {
+                String kind = Json.str(n, "kind", "bar");
+                n.put("kind", CHART_KINDS.contains(kind) ? kind : "bar");
+                n.put("title", Json.str(n, "title", "").strip());
+                n.put("height", Math.max(0, Math.min(1200, Json.num(n, "height", 0))));
+                n.put("data", Json.str(n, "data", "fixed").equals("model") ? "model" : "fixed");
+                n.put("model", modelName(Json.str(n, "model", "")));
+                String m = Json.str(n, "measure", "count");
+                n.put("measure", MEASURES.contains(m) ? m : "count");
+                n.put("column", slug(Json.str(n, "column", ""), "_"));
+                if (!Json.str(n, "measure", "").equals("count") && Json.str(n, "column", "").isEmpty()) {
+                    n.put("measure", "count");
+                }
+                n.put("group", slug(Json.str(n, "group", ""), "_"));
+                String period = Json.str(n, "period", "");
+                n.put("period", period.equals("month") || period.equals("day") ? period : "");
+                n.put("date", slug(Json.str(n, "date", ""), "_"));
+                n.put("periods", Math.max(1, Math.min(366, Json.num(n, "periods", 12))));
+                n.put("limit", Math.max(1, Math.min(100, Json.num(n, "limit", 12))));
+                n.put("from", slug(Json.str(n, "from", ""), "_"));
+                n.put("to", slug(Json.str(n, "to", ""), "_"));
+                for (String k : new String[] {"min", "max", "target", "value"}) {
+                    String v = Json.str(n, k, "").strip();
+                    if (v.matches("-?[0-9]+(\\.[0-9]+)?")) {
+                        n.put(k, v);
+                    } else {
+                        n.remove(k);
+                    }
+                }
+                // typed rows: "Label = 12" lines, or [[label, value], ...]
+                List<Object> rows = new ArrayList<>();
+                Object r = n.get("rows");
+                if (r instanceof List) {
+                    for (Object o : (List<?>) r) {
+                        if (o instanceof List && ((List<?>) o).size() >= 2) {
+                            List<?> pair = (List<?>) o;
+                            String label = String.valueOf(pair.get(0)).strip();
+                            String v = String.valueOf(pair.get(1)).strip();
+                            if (pair.size() >= 3) { // a sankey link: from, to, value
+                                String v3 = String.valueOf(pair.get(2)).strip();
+                                if (v3.matches("-?[0-9]+(\\.[0-9]+)?")) {
+                                    rows.add(new ArrayList<>(List.of(label, v, v3)));
+                                }
+                            } else if (v.matches("-?[0-9]+(\\.[0-9]+)?")) {
+                                rows.add(new ArrayList<>(List.of(label, v)));
+                            }
+                        }
+                    }
+                }
+                n.put("rows", rows);
+                break;
+            }
+            case "datagrid": {
+                n.put("source", Inflector.camel(slug(Json.str(n, "source", ""), "_")));
+                n.put("title", Json.str(n, "title", "").strip());
+                List<Object> cols = new ArrayList<>();
+                Object c = n.get("columns");
+                if (c instanceof List) {
+                    for (Object o : (List<?>) c) {
+                        @SuppressWarnings("unchecked")
+                        Map<String, Object> m = o instanceof Map ? (Map<String, Object>) o : Json.obj("field", String.valueOf(o));
+                        String f = dotted(Json.str(m, "field", ""));
+                        if (!f.isEmpty()) {
+                            String l = Json.str(m, "label", "").strip();
+                            cols.add(Json.obj("field", f, "label", l.isEmpty() ? Inflector.label(f.replace('.', '_')) : l));
+                        }
+                    }
+                }
+                n.put("columns", cols);
+                n.put("page_size", Math.max(1, Math.min(200, Json.num(n, "page_size", 10))));
+                n.put("search", Json.bool(n, "search", true));
+                n.put("filter", Json.bool(n, "filter", false));
+                n.put("edit", Json.bool(n, "edit", false));
+                break;
+            }
+            case "dbtext": {
+                n.put("source", Inflector.camel(slug(Json.str(n, "source", ""), "_")));
+                n.put("column", dotted(Json.str(n, "column", "")));
+                n.put("label", Json.str(n, "label", "").strip());
+                for (String k : new String[] {"prefix", "suffix"}) {
+                    n.put(k, Json.str(n, k, "")); // "$ " keeps its space
+                }
+                String f = Json.str(n, "format", "text");
+                n.put("format", Set.of("text", "number", "money", "date").contains(f) ? f : "text");
+                n.put("decimals", Math.max(0, Math.min(6, Json.num(n, "decimals", 2))));
+                break;
+            }
+            case "dbimage": {
+                n.put("source", Inflector.camel(slug(Json.str(n, "source", ""), "_")));
+                n.put("column", slug(Json.str(n, "column", ""), "_"));
+                n.put("label", Json.str(n, "label", "").strip());
+                n.put("upload", Json.bool(n, "upload", true));
+                n.put("width", Math.max(0, Math.min(2000, Json.num(n, "width", 240))));
+                break;
+            }
+            case "navigator": {
+                n.put("source", Inflector.camel(slug(Json.str(n, "source", ""), "_")));
+                List<String> want = new ArrayList<>();
+                Object b = n.get("buttons");
+                List<String> given = b instanceof List ? names(b) : List.of(Json.str(n, "buttons", String.join(",", NAV_BUTTONS))
+                        .split("[,\\s]+"));
+                for (String k : NAV_BUTTONS) {
+                    if (given.contains(k)) {
+                        want.add(k);
+                    }
+                }
+                n.put("buttons", want.isEmpty() ? new ArrayList<>(NAV_BUTTONS) : want);
                 break;
             }
             case "files": {
@@ -795,11 +984,213 @@ public final class Design {
         }
     }
 
+    /** The server events a part can have (click for buttons, change for fields). */
+    public static List<String> serverEventsOf(String t) {
+        if (t.equals("button") || t.equals("submit")) {
+            return List.of("click");
+        }
+        if (FIELDS.contains(t) && !t.equals("file") && !t.equals("hidden")) {
+            return List.of("change");
+        }
+        return List.of();
+    }
+
+    /** The server event handlers of a part: event -> method name. */
+    @SuppressWarnings("unchecked")
+    public static Map<String, String> serverOf(Map<String, Object> n) {
+        Map<String, String> out = new LinkedHashMap<>();
+        if (n.get("server") instanceof Map) {
+            for (Map.Entry<String, Object> e : ((Map<String, Object>) n.get("server")).entrySet()) {
+                String m = String.valueOf(e.getValue());
+                if (!m.isBlank()) {
+                    out.put(e.getKey(), m);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Every server event of the page: [part, event, method]. */
+    public static List<Object[]> serverEvents(Map<String, Object> d) {
+        List<Object[]> out = new ArrayList<>();
+        for (Map<String, Object> n : all(d)) {
+            for (Map.Entry<String, String> e : serverOf(n).entrySet()) {
+                out.add(new Object[] {n, e.getKey(), e.getValue()});
+            }
+        }
+        return out;
+    }
+
+    /** The data sources of a page. */
+    public static List<Map<String, Object>> dataSources(Map<String, Object> d) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> n : all(d)) {
+            if (type(n).equals("datasource")) {
+                out.add(n);
+            }
+        }
+        return out;
+    }
+
+    /** Fields that cannot be bound to a data source. */
+    public static boolean bindable(String t) {
+        return FIELDS.contains(t) && !t.equals("file") && !t.equals("password");
+    }
+
+    /**
+     * The fields bound to data sources: field -> [source, column]. A field takes its own "datasource", or else the
+     * one of its form ("none" keeps it out); its column is its "datafield", or else its name.
+     */
+    public static Map<Map<String, Object>, String[]> bindings(Map<String, Object> d) {
+        Map<Map<String, Object>, String[]> out = new java.util.IdentityHashMap<>();
+        Set<String> known = new HashSet<>();
+        for (Map<String, Object> s : dataSources(d)) {
+            known.add(Json.str(s, "name", ""));
+        }
+        bind(d, "", known, out);
+        return out;
+    }
+
+    private static void bind(Map<String, Object> parent, String inherited, Set<String> known,
+            Map<Map<String, Object>, String[]> out) {
+        for (Map<String, Object> n : children(parent)) {
+            String t = type(n);
+            String here = t.equals("form") && !Json.str(n, "datasource", "").isEmpty() ? Json.str(n, "datasource", "") : inherited;
+            if (bindable(t)) {
+                String own = Json.str(n, "datasource", "");
+                String src = own.isEmpty() ? here : own.equals("none") ? "" : own;
+                if (!src.isEmpty() && known.contains(src)) {
+                    String col = Json.str(n, "datafield", "");
+                    out.put(n, new String[] {src, col.isEmpty() ? Json.str(n, "name", "") : col});
+                }
+            }
+            if (!t.equals(REPEATER)) {
+                bind(n, here, known, out);
+            }
+        }
+    }
+
+    /**
+     * 0.24.0: each widget with a model gets a name unique in the page (its controller variable and its route). Rows of a
+     * model need the page's controller (not a modal, not only the view); saving needs its routes (a Blade page).
+     */
+    private static void widgetNames(Map<String, Object> d, boolean routes, boolean noController, List<String> warn) {
+        Set<String> taken = new HashSet<>();
+        for (Map<String, Object> n : all(d)) {
+            Widgets.Spec s = Widgets.of(n);
+            if (s == null) {
+                continue;
+            }
+            if (noController && Json.str(n, "data", "").equals("model")) {
+                n.put("data", "fixed");
+                warn.add("The " + s.title.toLowerCase(Locale.ROOT) + "'s rows from a model need the page's controller: it "
+                        + "shows its typed rows instead.");
+            }
+            if (!routes && Json.bool(n, "edit", false) && Widgets.fromModel(n)) {
+                n.put("edit", false);
+                warn.add("The " + s.title.toLowerCase(Locale.ROOT) + " saves its changes through the page's routes: only "
+                        + "a Blade page has them, so it does not save.");
+            }
+            if (!Widgets.fromModel(n)) {
+                continue;
+            }
+            String base = Inflector.camel(slug(Json.str(n, "wname", "").isEmpty() ? s.type : Json.str(n, "wname", ""), "_"));
+            if (base.isEmpty() || RESERVED.contains(base)) {
+                base = s.type + "Widget";
+            }
+            String name = base;
+            for (int k = 2; taken.contains(name); k++) {
+                name = base + k;
+            }
+            taken.add(name);
+            n.put("wname", name);
+        }
+    }
+
+    /**
+     * 0.27.0: where a part sits in its row of 12 columns: width (1-12; 12 = the whole row, not kept), offset (empty
+     * columns before it) and space (the space below it, 0-5 as Bootstrap's mb-0..mb-5; empty = as the part has it).
+     */
+    private static void fixLayout(Map<String, Object> n, String t, String parentType) {
+        if (t.equals("col") || t.equals("tab") || parentType.equals(REPEATER)) {
+            n.remove("cols");
+            n.remove("skip");
+            n.remove("below");
+            return;
+        }
+        int w = n.get("cols") == null || String.valueOf(n.get("cols")).isBlank() ? 12 : Json.num(n, "cols", 12);
+        w = Math.max(1, Math.min(12, w));
+        if (w == 12) {
+            n.remove("cols");
+        } else {
+            n.put("cols", w);
+        }
+        int o = n.get("skip") == null || String.valueOf(n.get("skip")).isBlank() ? 0 : Json.num(n, "skip", 0);
+        o = Math.max(0, Math.min(12 - w, o));
+        if (o == 0) {
+            n.remove("skip");
+        } else {
+            n.put("skip", o);
+        }
+        String sp = n.get("below") == null ? "" : String.valueOf(n.get("below")).strip();
+        if (sp.matches("[0-5](\\.0)?")) {
+            n.put("below", Integer.parseInt(sp.substring(0, 1)));
+        } else {
+            n.remove("below");
+        }
+    }
+
+    /** True when a list of parts is laid out in a grid of 12 columns (one of them has a width, offset or space). */
+    public static boolean gridded(List<Map<String, Object>> list) {
+        for (Map<String, Object> n : list) {
+            if (n.containsKey("cols") || n.containsKey("skip") || n.containsKey("below")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 0.28.0: the page themes (jrtheme.css); none = the app's own look. */
+    public static final List<String> THEMES = List.of("modern", "soft", "corporate", "dark", "minimal");
+
+    /** The page's theme, or "" for none. */
+    public static String theme(Map<String, Object> d) {
+        String t = Json.str(d, "theme", "");
+        return THEMES.contains(t) ? t : "";
+    }
+
+    private static void fixTheme(Map<String, Object> d) {
+        String t = Json.str(d, "theme", "");
+        if (!THEMES.contains(t)) {
+            d.remove("theme");
+            d.remove("accent");
+            d.remove("radius");
+            d.remove("density");
+            d.remove("cards");
+            return;
+        }
+        String accent = Json.str(d, "accent", "").strip();
+        if (accent.matches("#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3}")) {
+            d.put("accent", accent.toLowerCase(Locale.ROOT));
+        } else {
+            d.remove("accent");
+        }
+        String r = Json.str(d, "radius", "");
+        if (!Set.of("none", "small", "medium", "large").contains(r)) {
+            d.remove("radius");
+        }
+        if (!Json.str(d, "density", "").equals("compact")) {
+            d.remove("density");
+        }
+        d.put("cards", Json.bool(d, "cards", true));
+    }
+
     /** Does the page use the jrui library (its script and its look)? */
     public static boolean usesJrui(Map<String, Object> d) {
         for (Map<String, Object> n : all(d)) {
             String t = type(n);
-            if (!Json.str(n, "ui", "").isEmpty() || Set.of("stat", "progress", "image", "calendar", "files").contains(t)
+            if (!Json.str(n, "ui", "").isEmpty() || Set.of("stat", "progress", "image", "calendar", "files", "datasource", "chart")
+                    .contains(t) || DATA_PARTS.contains(t) || Widgets.is(t) || !serverOf(n).isEmpty()
                     || !Json.str(n, "look", "").isEmpty() || Json.bool(n, "collapsible", false)
                     || Json.bool(n, "interactive", false)) {
                 return true;
@@ -817,6 +1208,135 @@ public final class Design {
             }
         }
         return out;
+    }
+
+    /**
+     * Server events, data sources, navigators and bound fields: on a page made with Blade and its own controller only.
+     * Method names are PHP names, unique in the page and not one of the controller's own.
+     */
+    @SuppressWarnings("unchecked")
+    private static void fixServerAndData(Map<String, Object> d, boolean allowed, List<String> warn, Set<String> told) {
+        if (!allowed) {
+            boolean had = false;
+            for (Map<String, Object> n : all(d)) {
+                had |= n.remove("server") != null | n.remove("server_code") != null | n.remove("datasource") != null;
+                n.remove("datafield");
+            }
+            dropParts(d, Set.of("datasource", "navigator", "datagrid", "dbtext", "dbimage"), "@@ needs a page made with Blade and its own controller (not "
+                    + "Livewire, a module, a modal or only the view): it was left out.", warn, told);
+            if (had) {
+                warn.add("Server events and fields bound to a data source need a page made with Blade and its own controller: "
+                        + "they were left out.");
+            }
+            return;
+        }
+        Set<String> used = new HashSet<>();
+        Set<String> sources = new HashSet<>();
+        for (Map<String, Object> s : dataSources(d)) {
+            String name = Json.str(s, "name", "records");
+            String base = name;
+            for (int k = 2; !sources.add(name) || RESERVED.contains((name + "record").toLowerCase(Locale.ROOT)); k++) {
+                name = base + k;
+            }
+            if (!name.equals(base)) {
+                warn.add("Two data sources were named '" + base + "': the second is now '" + name + "'.");
+                s.put("name", name);
+            }
+            for (String suffix : new String[] {"Record", "Save", "Delete", "Query", "Data", "List", "Cell", "Image"}) {
+                used.add((name + suffix).toLowerCase(Locale.ROOT));
+            }
+            if (Json.str(s, "model", "").isEmpty()) {
+                warn.add("The data source '" + name + "' has no model yet: choose one in its properties.");
+            }
+        }
+        for (Map<String, Object> n : all(d)) {
+            String t = type(n);
+            if (DATA_PARTS.contains(t) && !sources.contains(Json.str(n, "source", ""))) {
+                if (sources.size() == 1) {
+                    n.put("source", sources.iterator().next());
+                } else {
+                    warn.add("A " + (t.equals("datagrid") ? "data grid" : t.equals("dbtext") ? "bound text" : t.equals("dbimage")
+                            ? "bound image" : "navigator") + " has no data source" + (sources.isEmpty()
+                            ? " (add a Data source to the page)." : ": choose one in its properties."));
+                }
+            }
+            if ((t.equals("dbtext") || t.equals("dbimage")) && Json.str(n, "column", "").isEmpty()) {
+                warn.add("A " + (t.equals("dbtext") ? "bound text" : "bound image") + " has no column (DataField) yet.");
+            }
+            if (t.equals("datasource") && n.containsKey("master")) {
+                String master = Json.str(n, "master", "");
+                if (master.equals(Json.str(n, "name", "")) || !sources.contains(master)) {
+                    warn.add("The data source '" + Json.str(n, "name", "") + "' follows '" + master + "', which "
+                            + (master.equals(Json.str(n, "name", "")) ? "is itself" : "the page does not have") + ": it shows all its records.");
+                    n.remove("master");
+                    n.remove("master_key");
+                } else if (Json.str(n, "master_key", "").isEmpty()) {
+                    String mm = "";
+                    for (Map<String, Object> o : dataSources(d)) {
+                        if (Json.str(o, "name", "").equals(master)) {
+                            mm = Json.str(o, "model", "");
+                        }
+                    }
+                    n.put("master_key", mm.isEmpty() ? master + "_id" : Inflector.snake(mm) + "_id");
+                }
+            }
+            String ds = Json.str(n, "datasource", "");
+            if (!ds.isEmpty() && !ds.equals("none")) {
+                ds = Inflector.camel(slug(ds, "_"));
+                n.put("datasource", ds);
+                if (!sources.contains(ds)) {
+                    warn.add("'" + Json.str(n, "name", t) + "' is bound to the data source '" + ds + "', which the page does not have.");
+                }
+                if (FIELDS.contains(t) && !bindable(t)) {
+                    warn.add("A " + t + " field cannot be bound to a data source: '" + Json.str(n, "name", "") + "' is not.");
+                    n.remove("datasource");
+                }
+            }
+            String df = slug(Json.str(n, "datafield", ""), "_");
+            if (df.isEmpty()) {
+                n.remove("datafield");
+            } else {
+                n.put("datafield", df);
+            }
+            Map<String, String> server = serverOf(n);
+            if (server.isEmpty()) {
+                n.remove("server");
+                n.remove("server_code");
+                continue;
+            }
+            List<String> can = serverEventsOf(t);
+            Map<String, Object> fixed = new LinkedHashMap<>();
+            for (Map.Entry<String, String> e : server.entrySet()) {
+                if (!can.contains(e.getKey())) {
+                    warn.add("A " + t + " has no server event " + e.getKey() + ": it was left out.");
+                    continue;
+                }
+                String m = e.getValue().strip().replaceAll("[^A-Za-z0-9_]", "");
+                if (m.isEmpty() || Character.isDigit(m.charAt(0))) {
+                    m = "on" + Inflector.studly(e.getKey());
+                }
+                String base = m;
+                for (int k = 2; used.contains(m.toLowerCase(Locale.ROOT)) || RESERVED.contains(m.toLowerCase(Locale.ROOT))
+                        || m.startsWith("__"); k++) {
+                    m = base + k;
+                }
+                if (!m.equals(base)) {
+                    warn.add("The server event method '" + base + "' was taken: it is now '" + m + "'.");
+                }
+                used.add(m.toLowerCase(Locale.ROOT));
+                fixed.put(e.getKey(), m);
+            }
+            if (fixed.isEmpty()) {
+                n.remove("server");
+            } else {
+                n.put("server", fixed);
+            }
+            if (n.get("server_code") instanceof Map) {
+                ((Map<String, Object>) n.get("server_code")).keySet().retainAll(fixed.keySet());
+            } else {
+                n.remove("server_code");
+            }
+        }
     }
 
     /** Leaves out the parts of these types (with a warning once per type). */
@@ -871,8 +1391,44 @@ public final class Design {
             }
         }
         n.put("columns", cols);
-        n.put("model", Inflector.studly(Json.str(n, "model", "").replaceAll("[^A-Za-z0-9_]", "")));
+        n.put("model", modelName(Json.str(n, "model", "")));
         n.put("per_page", Math.max(0, Math.min(500, Json.num(n, "per_page", 15))));
+    }
+
+    /** A column, or relation.column (a related record's column, for showing only). */
+    static String dotted(String s) {
+        List<String> out = new ArrayList<>();
+        for (String part : (s == null ? "" : s).split("\\.")) {
+            String x = slug(part, "_");
+            if (!x.isEmpty()) {
+                out.add(x);
+            }
+        }
+        return String.join(".", out);
+    }
+
+    /** The columns the data source's parts show: data grids, bound texts and images (not its bound fields). */
+    public static List<String> shownColumns(Map<String, Object> d, String source) {
+        List<String> out = new ArrayList<>();
+        for (Map<String, Object> n : all(d)) {
+            if (!Json.str(n, "source", "").equals(source)) {
+                continue;
+            }
+            String t = type(n);
+            if (t.equals("datagrid")) {
+                for (Object o : n.get("columns") instanceof List ? (List<?>) n.get("columns") : List.of()) {
+                    @SuppressWarnings("unchecked")
+                    String f = o instanceof Map ? Json.str((Map<String, Object>) o, "field", "") : "";
+                    if (!f.isEmpty() && !out.contains(f)) {
+                        out.add(f);
+                    }
+                }
+            } else if ((t.equals("dbtext") || t.equals("dbimage")) && !Json.str(n, "column", "").isEmpty()
+                    && !out.contains(Json.str(n, "column", ""))) {
+                out.add(Json.str(n, "column", ""));
+            }
+        }
+        return out;
     }
 
     /** Lowercase words joined by {@code sep}: "First Name" -> first_name. */

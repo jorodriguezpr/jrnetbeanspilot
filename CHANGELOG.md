@@ -6,6 +6,149 @@
 
 # Changelog
 
+## 0.28.0 - 2026-12-31
+
+- **Page themes** (`jrtheme.css` 1.0.0): **Modern** (the default for new pages), **Soft**, **Corporate**, **Dark**, **Minimal**, or **None** (the app's own look), in **Page > Theme**.
+  - **Settings:** an accent color (picker and swatches), corners, spacing (comfortable or compact) and "forms and sections as cards".
+  - **What gets styled:** labels and the required mark, fields with focus rings, selects, check boxes and radios beside their labels, help and error text, buttons, cards, tables, alerts and spacing.
+  - **jrui components** take the same accent.
+  - **On the canvas:** shown as you design. The builder's own tools keep their look.
+  - **How it is written:** a `jr-theme` wrapper around the page, and the stylesheet linked before the content, so the page never shows unstyled. It works over Bootstrap, Tailwind or no framework, and before the app's CSS is built. Module pages (list, add, edit, show), Livewire and hand-written pages read back keep it.
+- **Tested:**
+  - **Unit tests:** 4 new tests, 273 in all.
+  - **End to end:** 19 checks. A real form is built in all five themes on a Laravel 12 app with its Tailwind CSS not built. The Save button wears each theme's accent, fields are full width, padded and rounded, and a page's own accent and corners apply. The canvas uses the theme too.
+  - **Earlier tests:** all earlier suites pass again.
+
+## 0.27.0 - 2026-12-31
+
+- **Parts placed in 12 columns:** every part has **Width** (1-12), **Empty columns before it** and **Space below** (0-5, as `mb-0`..`mb-5`) in a new **Layout** section of its Properties.
+  - **Side by side:** parts narrower than the row sit next to each other on the canvas and on the page; on phones each takes the whole row.
+  - **Resizing on the canvas:** drag a part's right edge; it snaps to the columns and shows the width as you drag.
+  - **Bootstrap:** `row` with `col-md-N offset-md-N mb-N`.
+  - **Tailwind and pages with no framework:** a 12-column grid, with a small style block written once a page, so it works before the app's CSS is built.
+  - **Reading it back:** Edit code and Open a Blade view read the widths back. Buttons next to each other share one cell.
+- **Tested:**
+  - **Unit tests:** 4 new tests, 269 in all.
+  - **End to end:** 12 checks. Dragging a field's edge to half width, setting widths and an offset in the Inspector, and on the built page first and last name side by side, City a third wide two columns in, one under the other on a phone.
+  - **Earlier tests:** all earlier end-to-end suites pass again.
+
+## 0.26.0 - 2026-12-31
+
+- **Fixed: data sources could not save models with underscores in their names** (`Order_item`, `tbl_customer`):
+  - **The class name:** the builder changed the model's name to StudlyCase (`OrderItem`), a class that does not exist. Model names are now kept as written; only a name typed with spaces or dashes becomes StudlyCase.
+  - **The lookup check:** a lookup's `exists` rule guessed the table from the model's name (`tbl_customers`). It now names the model's class (`exists:App\Models\tbl_customer,id`), so Laravel uses the model's own `$table`.
+  - **Keys:** `order_item_id` finds `Order_item` or `order_item`, whichever exists.
+  - **File names:** a model's file must match its name's case exactly, as on a Linux server (Windows ignores the case).
+  - **Tested:** 2 new tests, and 12 end-to-end checks that save and add records of `Order_item` with a `tbl_customer` lookup.
+- **Editors and buttons:**
+  - **Field editors** under **Shown as**: an HTML editor, a date range, a range slider (two values), autocomplete, speech to text and a drop-down box with search and check boxes.
+  - **Buttons:** button group (links, or a choice sent with the form), drop-down button and floating button with actions.
+  - **Loading:** a load indicator and a load panel that shows while server events, grids and saves run, or a form is sent.
+- **Popups:** popup and drawer (they hold other parts), popover, tooltip, action sheet, context menu and validation summary (the server's errors and the browser's checks).
+- **Navigation:** menu with submenus, toolbar, multi view, list (drag to change the order, saved in a number column), tree view (check boxes sent with the form), tile view and gallery.
+- **Layout:** splitter, scroll view and resizable box.
+- **jrui 1.4.0.**
+
+## 0.25.0 - 2026-12-31
+
+- **Scheduler:** day, week, month and agenda.
+  - **From a model:** drag to move, drag the end, double-click to add, rename or delete.
+  - **Saving:** through the page's own route, only the scheduler's columns, with the dates checked.
+- **Gantt chart:** tasks with a parent, % done and a today line; drag a bar to move it or change its end.
+- **Chat:** the messages of a model. New messages arrive by themselves, with no duplicates. A sent message gets the user's name (or Guest) and, optionally, the user id.
+
+## 0.24.0 - 2026-12-31
+
+- **Widgets:** one list describes each widget: its palette item, its Properties, the checks of its values, its Blade, and reading it back with Edit code or Open a Blade view.
+  - **Rows:** typed in the builder, or from a model, read by the new `JrWidget` helper.
+  - **Saving:** a widget that saves changes gets its own route and a controller method with a keep block. Only the columns it shows can change.
+- **Tree list, card view and pivot grid** (with a field chooser and totals).
+- **Filter builder** for the data grid: conditions with and / or, in groups. `JrData` 1.2.0 allows only the grid's own columns, and the values are bound.
+- **Fixed: bound parts could not reach some models or their columns:**
+  - **Tables only in the database:** with no migration and Read database not pressed yet, "Add fields for its columns" and "Columns from the model" failed.
+  - **Models in a folder:** a model under `app/Models/<Folder>/` got the wrong table and the wrong class in the code.
+  - **The fix:** the builder now finds the model's real file, class and `$table`. It reads the database by itself the first time, and as a last resort uses the model's `$fillable`. Foreign keys without a constraint (`customer_id`) still become a list of that model.
+  - **Column lists:** DataField and the other column boxes list the model's columns. The model list is refreshed when you come back to the builder.
+- **Tested:**
+  - **Unit tests:** 7 new tests, 264 in all.
+  - **The library:** 70 checks in Chrome.
+  - **End to end:** 32 checks on a Laravel 12 app: a drag in the scheduler and the Gantt chart saves, chat sends and receives, a tree list edit saves, the filter builder filters on the server, and forged columns are ignored.
+  - **Earlier tests:** the 0.23.0 (18), 0.22.0 (45), 0.21.0 (51), 0.20.0 (94) and library (59) checks pass again.
+
+## 0.23.0 - 2026-12-30
+
+- **Charts and gauges**: a **Chart** part with 14 kinds: bar, line, area, pie, donut, funnel, polar (radar), bullet, sparkline, tree map, sankey, circular gauge, bar gauge and linear gauge.
+  - **Drawing:** SVG by jrui 1.3.0, with no outside chart library, and drawn on the builder's canvas as you design.
+  - **Numbers typed in the Inspector,** or **from a model:** the page's controller works them out with the new `JrChart` helper (count, sum, average, smallest or largest of a column, by a column or by month or day of a date column; one value for gauges; flows for a sankey).
+  - **Details:** tooltips, legends with percentages, target marks, and a hidden table of the numbers for screen readers. Charts from a model fall back to their typed values where the page has no controller.
+- **A more compact builder**: smaller palette icons (three to a row), and smaller labels, fields and options in the top bar, the Inspector and the canvas.
+- **Tested**:
+  - **Unit tests:** 3 new tests.
+  - **The library:** all 14 kinds drawn in Chrome.
+  - **End to end:** 18 checks on a Laravel 12 app. The builder draws a dropped chart and redraws it when its kind changes. On the page, the bar, pie, line and gauge numbers match the database.
+  - **Earlier tests:** the 0.22.0 (45), 0.21.0 (51), 0.20.0 (94) and library (59) checks pass again.
+
+## 0.22.0 - 2026-12-30
+
+- **Data grid** bound to a data source.
+  - **Paging, search and sorting:** done by the server, only by the grid's columns.
+  - **Following the data source:** clicking a row opens that record in the bound fields and the navigator, the current row is highlighted, and saving, adding and deleting refresh it.
+  - **Columns:** from the Inspector, or **Columns from the model**. `relation.column` shows a related record's column.
+  - **Inline editing:** a double-click changes a cell. Only bound fields' columns change, checked with their rules.
+- **Bound text** (a column of the current record as text, number, money or a date) and **bound image**.
+  - **The image:** shows a path on the public disk or an address. **Change picture** uploads to the public disk and saves the path; only the image's columns are allowed.
+- **Lookup (another model)**: a palette item for a searchable dropdown of another model, which can be bound.
+- **Master-detail**: a data source can follow another.
+  - **What it shows:** only the master record's rows, with its navigator, fields and grids following the master.
+  - **New records:** a new detail record gets the master's key. With no master record, nothing is shown or saved.
+- **Add fields for its columns...**: tick a model's columns to add a bound field for each. Foreign keys become lookups.
+- **jrui 1.2.0** and **jrbuilder 1.1.0** (the `JrData` helper): list, cell, image and master.
+- **Fixed**:
+  - **Data source names:** a data source added from the palette now gets its name at once, and its name follows its model, so forms, grids and navigators find it.
+  - **Bound text spacing:** a bound text's prefix keeps its space.
+  - **Sorting:** a grid ignores an older answer when sorting is clicked quickly twice.
+- **Tested**:
+  - **Unit tests:** 4 new tests.
+  - **End to end:** 45 checks on a Laravel 12 app.
+    - **In the builder:** the new palette items, adding fields for a model's columns (a foreign key as a lookup), columns from the model, and the master setting.
+    - **Master-detail:** countries with their states, where the grid, navigator and bound text follow the country.
+    - **The grid:** server paging, opening a record from a row, search, descending sort, and inline editing saved or refused by the rules.
+    - **Detail records and images:** a new state saved with its country's key then deleted, and a picture uploaded into its column.
+    - **The server's limits:** a bad sort or search, a column the grid can't change, a picture for a column that isn't an image, and a detail without its master were all refused or harmless.
+  - **Earlier tests:** the 0.21.0 (51), 0.20.0 (94) and library (59) checks pass again.
+
+## 0.21.0 - 2026-12-30
+
+- **Object Inspector**: the builder's Part tab is now an inspector.
+  - **Component list:** every part of the page by name and kind; choosing one selects it.
+  - **Properties:** a grid of name and value, with a help strip for the property in focus.
+  - **Events:** the part's server and browser events. Headings, paragraphs and message boxes now have an id and keep their HTML attributes, so code can reach them.
+- **Server events**: **OnClick** (buttons) and **OnChange** (fields) run a PHP method of the page's controller through Ajax, without reloading the page.
+  - **Making one:** double-click the event in the Events tab. The method is named after the part and the event, and its code opens in the code window.
+  - **Changing the page:** the method reads the page's fields and changes the parts by name (`$page->total->value`, `->text`, `->visible`, `->enabled`, `->checked`, `->options`), shows messages, moves the focus and refreshes data sources. The helper class is `App\Support\JrBuilder\JrPage`.
+  - **Your code is kept:** it's in a `@jrpilot-keep` block of the controller, which building the page again keeps. The review notes warn when an event taken away would remove code.
+  - **Browser events:** **jsOnClick**, **jsOnChange** and the rest make or open JavaScript functions as before.
+- **Data access**: a **Data source** (a model's records one at a time; its query is in a keep block), fields bound to it (**DataSource** and **DataField**, or the form's data source), and a **Navigator**.
+  - **The navigator:** first, prior, next, last, new, save, delete and refresh, with "3 of 25".
+  - **Saving:** the browser checks the fields first, then the server saves with the fields' Laravel rules, showing refused fields under them.
+  - **Changes:** a changed record is marked and moving away asks first.
+  - **Also:** a **Data form (bound)** palette item, and `?record=ID` opens a record. The helper class is `App\Support\JrBuilder\JrData`.
+- **Where they work:** server events and data sources work on a page made with Blade and its own controller. Each call carries the CSRF token, and the review notes warn when the app has no login.
+- **jrui 1.1.0**: server events, data sources, navigators, corner messages and field errors.
+  - **Events while busy:** a change made while an event is running runs again with the newest values.
+- **Fixed**:
+  - **Shared helpers:** a second page using events or data sources was refused because the shared helper files "were not made for this page".
+  - **Paragraph and message box attributes:** their HTML attributes (such as an id) were dropped.
+- **Tested**:
+  - **Unit tests:** 7 new tests.
+  - **End to end:** 51 checks on a Laravel 12 app.
+    - **In the builder:** the Inspector's component list, the Properties help strip, the Events tab, and double-clicking OnClick to make a handler and write its PHP.
+    - **Code and rebuilds:** event code written through the builder into the controller, and kept after building again.
+    - **The navigator:** moving through records, a refused empty name, then new, save and delete in the database.
+    - **Server events:** PHP changed a field, a text, a dropdown's choices and a field's visibility, and showed a message.
+    - **Security:** events and deletes without the CSRF token were refused.
+  - **Earlier tests:** the 0.20.0 end-to-end test (94 checks) and the library test (59 checks) pass again.
+
 ## 0.20.0 - 2026-12-30
 
 - **Visual Builder components**: new palette groups, drawn by the plugin's own small library (`jrui.js` and `jrui.css`, version 1.0.0). **Build page** copies the library into the app's `public/vendor/jrpilot/` when a page uses it, so there is no CDN and it works offline. It looks right with Tailwind, Bootstrap 5 (it takes the main color) or no CSS framework.
