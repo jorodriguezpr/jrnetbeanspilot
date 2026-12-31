@@ -13,6 +13,21 @@
     var CONTAINERS = ['form', 'card', 'row', 'col', 'tabs', 'tab', 'repeater', 'box'];
     var ROW_FIELDS = ['text', 'email', 'number', 'tel', 'url', 'date', 'time', 'datetime', 'select', 'checkbox', 'toggle',
         'hidden', 'color', 'textarea'];
+    /** jrui components a field can show as, with the field types each fits (as in Design.UI). */
+    var UI_FOR = {rating: ['number'], slider: ['number'], money: ['number'], tags: ['text'], mask: ['text', 'tel'],
+        search: ['select', 'multiselect'], strength: ['password'], dropzone: ['file'], markdown: ['textarea', 'notes'],
+        signature: ['textarea']};
+    var UI_NAMES = {rating: 'Rating stars', slider: 'Slider', money: 'Money', tags: 'Tags', mask: 'Masked input',
+        search: 'Searchable list', strength: 'Password with strength meter', dropzone: 'Drop zone with previews',
+        markdown: 'Markdown editor', signature: 'Signature pad'};
+    var DISPLAY = ['stat', 'progress', 'image', 'calendar', 'files'];
+    function uiOf(n) {
+        return n.ui && UI_FOR[n.ui] && UI_FOR[n.ui].indexOf(n.type) >= 0 ? n.ui : '';
+    }
+    function sections(look, a, b) {
+        return {type: 'tabs', look: look, children: [{type: 'tab', title: a, children: []},
+            {type: 'tab', title: b, children: []}]};
+    }
     var opts3 = function () {
         return [{value: 'option_1', label: 'Option 1'}, {value: 'option_2', label: 'Option 2'},
             {value: 'option_3', label: 'Option 3'}];
@@ -59,7 +74,33 @@
         }},
         submit: {g: 'content', t: 'Submit button', ic: '\u23ce', make: function () { return {type: 'submit', text: 'Save', style: 'primary'}; }},
         button: {g: 'content', t: 'Button / link', ic: '\u25ad', make: function () { return {type: 'button', text: 'Cancel', style: 'secondary', action: 'link', href: '/'}; }},
-        html: {g: 'content', t: 'Blade code', ic: '</>', make: function () { return {type: 'html', html: '<p>{{ __(\'Your Blade here\') }}</p>'}; }}
+        html: {g: 'content', t: 'Blade code', ic: '</>', make: function () { return {type: 'html', html: '<p>{{ __(\'Your Blade here\') }}</p>'}; }},
+        // jrui: smart fields (a usual field type, drawn by public/vendor/jrpilot/jrui.js)
+        rating: {g: 'smart', t: 'Rating stars', ic: '\u2605', make: function () { return {type: 'number', ui: 'rating', label: 'Rating', min: '1', max: '5'}; }},
+        slider: {g: 'smart', t: 'Slider', ic: '\u2500\u25cf', make: function () { return {type: 'number', ui: 'slider', label: 'Amount', min: '0', max: '100', step: '1'}; }},
+        money: {g: 'smart', t: 'Money', ic: '$', make: function () { return {type: 'number', ui: 'money', label: 'Price', currency: '$', step: '0.01', min: '0'}; }},
+        tags: {g: 'smart', t: 'Tags', ic: '#', make: function () { return {type: 'text', ui: 'tags', label: 'Tags'}; }},
+        mask: {g: 'smart', t: 'Masked input', ic: '(_)', make: function () { return {type: 'tel', ui: 'mask', label: 'Phone', mask: '(999) 999-9999'}; }},
+        search: {g: 'smart', t: 'Searchable dropdown', ic: '\u2315', make: function () { return {type: 'select', ui: 'search', label: 'Choose', options: opts3()}; }},
+        searchmany: {g: 'smart', t: 'Searchable multi-select', ic: '\u2315\u2315', make: function () { return {type: 'multiselect', ui: 'search', label: 'Choose several', options: opts3()}; }},
+        strength: {g: 'smart', t: 'Password + strength', ic: '***', make: function () { return {type: 'password', ui: 'strength', label: 'Password'}; }},
+        dropzone: {g: 'smart', t: 'Image upload (drop)', ic: '\u21e9', make: function () { return {type: 'file', ui: 'dropzone', label: 'Picture', accept: 'image/*'}; }},
+        markdown: {g: 'smart', t: 'Markdown editor', ic: 'M\u2193', make: function () { return {type: 'textarea', ui: 'markdown', label: 'Description', rows: 6}; }},
+        signature: {g: 'smart', t: 'Signature pad', ic: '\u270d', make: function () { return {type: 'textarea', ui: 'signature', label: 'Signature'}; }},
+        // jrui: layout
+        accordion: {g: 'layout', t: 'Accordion', ic: '\u2261+', make: function () { return sections('accordion', 'Section 1', 'Section 2'); }},
+        steps: {g: 'layout', t: 'Steps (wizard)', ic: '1\u20222', make: function () { return sections('steps', 'Step 1', 'Step 2'); }},
+        collapsible: {g: 'layout', t: 'Collapsible section', ic: '\u25b8', make: function () { return {type: 'card', title: 'More', collapsible: true, open: true, children: []}; }},
+        // jrui: data and display
+        stat: {g: 'display', t: 'Stat card', ic: '123', make: function () { return {type: 'stat', label: 'Total', measure: 'count', value: '0'}; }},
+        progress: {g: 'display', t: 'Progress bar', ic: '\u25ac', make: function () { return {type: 'progress', label: 'Progress', value: 60}; }},
+        image: {g: 'display', t: 'Image', ic: '\u25a3', make: function () { return {type: 'image', src: '', alt: '', rounded: true}; }},
+        datatable: {g: 'display', t: 'Data table (search, sort)', ic: '\u25a6\u2195', make: function () {
+            return {type: 'table', title: 'Records', columns: [{field: 'name', label: 'Name'}, {field: 'created_at', label: 'Created'}],
+                per_page: 0, interactive: true, page_size: 10};
+        }},
+        calendar: {g: 'display', t: 'Calendar', ic: '\u25a6', make: function () { return {type: 'calendar', title: 'Calendar', months: 12}; }},
+        files: {g: 'display', t: 'File manager', ic: '\ud83d\uddc0', make: function () { return {type: 'files', title: 'Files', folder: 'files', upload: true, delete: true, max_kb: 10240}; }}
     };
     function row(n) {
         var cols = [];
@@ -74,7 +115,8 @@
         file: 'File upload', hidden: 'Hidden', color: 'Color', form: 'Form', card: 'Card', row: 'Columns', col: 'Column',
         tabs: 'Tabs', tab: 'Tab', repeater: 'Line items', html: 'Blade code', box: 'Block', tabnav: 'Tab headers',
         include: 'Include', heading: 'Heading', paragraph: 'Paragraph', divider: 'Divider', alert: 'Message box',
-        table: 'Table', submit: 'Submit button', button: 'Button'};
+        table: 'Table', submit: 'Submit button', button: 'Button', stat: 'Stat card', progress: 'Progress bar',
+        image: 'Image', calendar: 'Calendar', files: 'File manager'};
 
     // ------------------------------------------------------------ state
 
@@ -355,7 +397,10 @@
         }
         var kind = document.createElement('span');
         kind.className = 'kind';
-        kind.textContent = KIND[n.type] + (n.name ? ' \u00b7 ' + n.name : '') + (n.aire && n.aire !== 'false' ? ' \u00b7 Aire' : '');
+        kind.textContent = KIND[n.type] + (uiOf(n) ? ' (' + UI_NAMES[n.ui] + ')' : '')
+            + (n.type === 'tabs' && n.look ? ' (' + (n.look === 'steps' ? 'steps' : 'accordion') + ')' : '')
+            + (n.type === 'card' && n.collapsible ? ' (collapsible)' : '') + (n.type === 'table' && n.interactive
+            ? ' (search, sort, CSV)' : '') + (n.name ? ' \u00b7 ' + n.name : '') + (n.aire && n.aire !== 'false' ? ' \u00b7 Aire' : '');
         el.appendChild(kind);
         var links = jsLinks(n.id);
         if (links.length) {
@@ -385,7 +430,8 @@
         if (n.type === 'form' || n.type === 'card') {
             var t = document.createElement('div');
             t.className = 'ctitle';
-            t.innerHTML = n.type === 'form' ? '<span class="muted">Form</span>' : '<span data-inline="title">'
+            t.innerHTML = n.type === 'form' ? '<span class="muted">Form</span>' : (n.collapsible ? '<span class="muted">'
+                + (n.open === false ? '\u25b8 ' : '\u25be ') + '</span>' : '') + '<span data-inline="title">'
                 + esc(n.title || 'Section') + '</span>';
             el.appendChild(t);
             el.appendChild(list(kids(n), n.type));
@@ -403,11 +449,12 @@
             var tabs = kids(n);
             var at = Math.min(activeTab[n.id] || 0, Math.max(0, tabs.length - 1));
             var head = document.createElement('div');
-            head.className = 'tabhead';
+            head.className = 'tabhead' + (n.look ? ' look-' + n.look : '');
             tabs.forEach(function (tab, k) {
                 var s = document.createElement('span');
                 s.className = k === at ? 'on' : '';
-                s.textContent = tab.title || 'Tab ' + (k + 1);
+                s.textContent = (n.look === 'steps' ? (k + 1) + '. ' : n.look === 'accordion' ? (k === at ? '\u25be ' : '\u25b8 ') : '')
+                    + (tab.title || 'Tab ' + (k + 1));
                 s.addEventListener('click', function (e) {
                     e.stopPropagation();
                     activeTab[n.id] = k;
@@ -419,8 +466,8 @@
             });
             var add = document.createElement('span');
             add.className = 'add';
-            add.textContent = '+ tab';
-            add.title = 'Add a tab';
+            add.textContent = n.look === 'steps' ? '+ step' : n.look === 'accordion' ? '+ section' : '+ tab';
+            add.title = 'Add a ' + (n.look === 'steps' ? 'step' : n.look === 'accordion' ? 'section' : 'tab');
             add.addEventListener('click', function (e) {
                 e.stopPropagation();
                 tabs.push(prepare({type: 'tab', title: 'Tab ' + (tabs.length + 1), children: []}));
@@ -749,8 +796,103 @@
         return n.options || [];
     }
 
+    /** How a field drawn by jrui looks on the canvas. */
+    function uiPreview(n) {
+        var ui = uiOf(n);
+        var v = n['default'] || '';
+        switch (ui) {
+            case 'rating':
+                var max = Math.max(1, Math.min(10, parseInt(n.max, 10) || 5));
+                var on = parseInt(v, 10) || Math.min(3, max);
+                var stars = '';
+                for (var i = 1; i <= max; i++) {
+                    stars += '<span class="' + (i <= on ? 'on' : '') + '">\u2605</span>';
+                }
+                return label(n) + '<div class="pv-rating">' + stars + '</div>' + help(n);
+            case 'slider':
+                var mn = parseFloat(n.min) || 0;
+                var mx = parseFloat(n.max) || 100;
+                var cur = v !== '' ? parseFloat(v) : mn + (mx - mn) * 0.4;
+                var pct = mx > mn ? Math.max(0, Math.min(100, (cur - mn) / (mx - mn) * 100)) : 40;
+                return label(n) + '<div class="pv-slider"><span class="track"><span class="fill" style="width:' + pct
+                    + '%"></span></span><span class="val">' + esc(String(Math.round(cur))) + esc(n.suffix || '') + '</span></div>'
+                    + help(n);
+            case 'money':
+                return label(n) + '<div class="pv-money"><span>' + esc(n.currency || '$') + '</span><input value="'
+                    + esc(v || '0.00') + '"></div>' + help(n);
+            case 'tags':
+                return label(n) + '<div class="pv-tags"><span>tag one \u00d7</span><span>tag two \u00d7</span>'
+                    + '<em>Type and press Enter</em></div>' + help(n);
+            case 'mask':
+                return label(n) + '<input placeholder="' + esc((n.mask || '').replace(/[9A*]/g, '_')) + '">' + help(n);
+            case 'search':
+                var many = n.type === 'multiselect';
+                var first = optionsOf(n)[0];
+                return label(n) + '<div class="pv-search">' + (many ? '<span class="chip">' + esc(first ? first.label : 'One')
+                    + ' \u00d7</span>' : '<span>' + esc(n.placeholder || 'Choose...') + '</span>') + '<span class="find">\u2315 \u25be</span>'
+                    + '</div>' + help(n);
+            case 'strength':
+                return label(n) + '<div class="pv-password"><input type="password" value="secret12"><span>Show</span></div>'
+                    + '<div class="pv-meter"><span></span></div>' + help(n);
+            case 'dropzone':
+                return label(n) + '<div class="pv-drop">\u21e9 Drop ' + (n.multiple ? 'files' : 'a file')
+                    + ' here or click to choose</div>' + help(n);
+            case 'markdown':
+                return label(n) + '<div class="pv-md"><div class="bar"><b>B</b><i>I</i><span>H</span><span>\u2022</span>'
+                    + '<span>1.</span><span>\u201c</span><span>&lt;/&gt;</span><span>Link</span><em>Write \u00b7 Preview</em></div>'
+                    + '<textarea rows="' + (n.rows || 4) + '">' + esc(v) + '</textarea></div>' + help(n);
+            case 'signature':
+                return label(n) + '<div class="pv-sign"><span class="line">Sign here</span><span class="clear">Clear</span>'
+                    + '</div>' + help(n);
+            default:
+                return null;
+        }
+    }
+
+    /** The display parts on the canvas. */
+    function displayPreview(n) {
+        switch (n.type) {
+            case 'stat':
+                var val = n.model ? (n.measure || 'count') + (n.column ? ' of ' + n.column : '') + ' \u00b7 ' + n.model
+                    : (n.value || '0');
+                return '<div class="pv-stat">' + (n.icon ? '<span class="icon">' + esc(n.icon) + '</span>' : '')
+                    + '<div><div class="lbl" data-inline="label">' + esc(n.label || 'Total') + '</div><div class="num">'
+                    + esc((n.prefix || '') + val + (n.suffix || '')) + '</div>' + (n.note ? '<div class="note">' + esc(n.note)
+                    + '</div>' : '') + '</div></div>';
+            case 'progress':
+                var pv = Math.max(0, Math.min(100, parseInt(n.value, 10) || 0));
+                return '<div class="pv-progress ' + esc(n.style || 'primary') + '"><div class="head"><span data-inline="label">'
+                    + esc(n.label || '') + '</span><span>' + pv + '%</span></div><div class="bar"><span style="width:' + pv
+                    + '%"></span></div></div>';
+            case 'image':
+                return n.src ? '<div class="pv-image">\u25a3 ' + esc(n.src) + (n.width ? ' (' + n.width + ' px)' : '')
+                    + (n.caption ? '<div class="muted">' + esc(n.caption) + '</div>' : '') + '</div>'
+                    : '<div class="pv-image muted">Choose the picture: a path in public/ (images/logo.png) or a full address.</div>';
+            case 'calendar':
+                var cells = '';
+                for (var d = 1; d <= 14; d++) {
+                    cells += '<span>' + d + (d === 3 || d === 9 ? '<i></i>' : '') + '</span>';
+                }
+                return (n.title ? '<h3>' + esc(n.title) + '</h3>' : '') + '<div class="pv-cal">' + cells + '</div>'
+                    + '<div class="help">' + (n.model && n.date ? esc(n.model) + ' by ' + esc(n.date)
+                    + (n.label ? ', showing ' + esc(n.label) : '') : 'Choose the model and its date column (Part tab)') + '</div>';
+            case 'files':
+                return (n.title ? '<h3>' + esc(n.title) + '</h3>' : '') + '<div class="pv-files"><div class="tools">'
+                    + '<span class="find">Search files</span>' + (n.upload !== false ? '<span class="up">Upload files</span>' : '')
+                    + '</div><div class="row"><span>report.pdf</span><span>2 KB</span><span class="act">Download'
+                    + (n['delete'] !== false ? ' \u00b7 Delete' : '') + '</span></div></div><div class="help">Folder storage/app/jrfiles/'
+                    + esc(n.folder || 'files') + (n.accept ? ' \u00b7 ' + esc(n.accept) : '') + '</div>';
+            default:
+                return null;
+        }
+    }
+
     function preview(n) {
         var t = n.type;
+        var special = uiOf(n) ? uiPreview(n) : DISPLAY.indexOf(t) >= 0 ? displayPreview(n) : null;
+        if (special !== null) {
+            return special;
+        }
         var ph = n.placeholder ? ' placeholder="' + esc(n.placeholder) + '"' : '';
         var val = n['default'] ? ' value="' + esc(n['default']) + '"' : '';
         switch (t) {
@@ -812,7 +954,8 @@
                 for (var r = 0; r < 2; r++) {
                     body += '<tr>' + cols.map(function () { return '<td class="muted">\u2026</td>'; }).join('') + '</tr>';
                 }
-                return (n.title ? '<h3>' + esc(n.title) + '</h3>' : '') + '<table><thead><tr>' + cols.map(function (c) {
+                return (n.title ? '<h3>' + esc(n.title) + '</h3>' : '') + (n.interactive ? '<div class="pv-tabletools"><span>'
+                    + 'Search</span><span>CSV</span></div>' : '') + '<table><thead><tr>' + cols.map(function (c) {
                     return '<th>' + esc(c.label || c.field) + '</th>';
                 }).join('') + '</tr></thead><tbody>' + body + '</tbody></table>'
                     + '<div class="help">' + (n.model ? 'Rows of ' + esc(n.model) + (n.per_page ? ', ' + n.per_page + ' a page' : '')
@@ -1196,7 +1339,56 @@
                     if (CHOICE.indexOf(v) >= 0 && !(n.options && n.options.length) && !n.source) {
                         n.options = opts3();
                     }
+                    if (n.ui && (!UI_FOR[n.ui] || UI_FOR[n.ui].indexOf(v) < 0)) {
+                        delete n.ui;
+                    }
                 }});
+            var uis = Object.keys(UI_FOR).filter(function (u) { return UI_FOR[u].indexOf(t) >= 0; });
+            if (uis.length && !inRepeater(n)) {
+                prop(box, 'ui', 'Shown as', 'select', n, {choices: [['', 'A plain ' + KIND[t].toLowerCase() + ' field']]
+                    .concat(uis.map(function (u) { return [u, UI_NAMES[u]]; })),
+                    note: 'Drawn in the browser by the builder\'s components (jrui.js, copied into the app): the field still '
+                        + 'sends its value as a ' + KIND[t].toLowerCase() + ' field.',
+                    set: function (v) {
+                        if (v) {
+                            n.ui = v;
+                            if (v === 'rating') {
+                                n.min = n.min || '1';
+                                n.max = n.max || '5';
+                            } else if (v === 'money') {
+                                n.step = '0.01';
+                                n.currency = n.currency || '$';
+                            } else if (v === 'mask') {
+                                n.mask = n.mask || '(999) 999-9999';
+                            }
+                        } else {
+                            delete n.ui;
+                        }
+                    }});
+            }
+            var u = uiOf(n);
+            if (u === 'rating') {
+                prop(box, 'max', 'Stars', 'select', n, {choices: [['3', '3'], ['4', '4'], ['5', '5'], ['6', '6'], ['7', '7'],
+                    ['10', '10']]});
+            } else if (u === 'money') {
+                prop(box, 'currency', 'Currency sign', 'text', n, {note: 'Shown before the number, for example $ or \u20ac.'});
+            } else if (u === 'slider') {
+                prop(box, 'suffix', 'After the value', 'text', n, {note: 'For example % or kg.'});
+            } else if (u === 'mask') {
+                prop(box, 'mask', 'Pattern', 'text', n, {note: '9 = a digit, A = a letter, * = either; the rest is typed for '
+                    + 'you. Checked again by the controller.', list: 'masks'});
+            } else if (u === 'signature') {
+                var sn = document.createElement('p');
+                sn.className = 'muted';
+                sn.textContent = 'Saved as a picture (PNG) in the record: a new table gets a long text column for it, and the '
+                    + 'show page draws it.';
+                box.appendChild(sn);
+            } else if (u === 'markdown') {
+                var mn2 = document.createElement('p');
+                mn2.className = 'muted';
+                mn2.textContent = 'The show page turns it into formatted text; any HTML typed in it is shown as text, never run.';
+                box.appendChild(mn2);
+            }
             prop(box, 'label', 'Label', 'text', n);
             prop(box, 'name', 'Name (sent as)', 'text', n, {note: 'The field name in the request and the table column.'});
             if (CHOICE.indexOf(t) < 0 && t !== 'checkbox' && t !== 'toggle' && t !== 'file' && t !== 'hidden') {
@@ -1211,10 +1403,12 @@
                 prop(box, 'help', 'Help text', 'text', n);
                 prop(box, 'required', 'Required', 'check', n);
             }
-            if (t === 'number') {
+            if (t === 'number' && u !== 'rating') {
                 prop(box, 'min', 'Minimum', 'text', n);
-                prop(box, 'max', 'Maximum', 'text', n);
-                prop(box, 'step', 'Step', 'text', n, {note: '0.01 for money (a decimal number).'});
+                if (u !== 'money') {
+                    prop(box, 'max', 'Maximum', 'text', n);
+                    prop(box, 'step', 'Step', 'text', n, {note: '0.01 for money (a decimal number).'});
+                }
             }
             if (['text', 'email', 'password', 'tel', 'url', 'textarea', 'notes'].indexOf(t) >= 0) {
                 prop(box, 'maxlength', 'Most characters', 'number', n);
@@ -1312,8 +1506,74 @@
             p.className = 'muted';
             p.textContent = 'Where the form saves is set in the Page tab.';
             box.appendChild(p);
+        } else if (t === 'tabs') {
+            prop(box, 'look', 'Look', 'select', n, {choices: [['', 'Tabs'], ['accordion', 'Accordion (one section open)'],
+                ['steps', 'Steps with Next and Back (a wizard)']], note: 'Steps check the fields of a step before Next, and show '
+                + 'the form\'s save button on the last step. Livewire pages show them as tabs.',
+                set: function (v) {
+                    if (v) {
+                        n.look = v;
+                    } else {
+                        delete n.look;
+                    }
+                }});
+        } else if (t === 'stat') {
+            prop(box, 'label', 'Label', 'text', n);
+            prop(box, 'model', 'Number from the model', 'select', n, {choices: modelChoices('(none: a fixed text)')});
+            if (n.model) {
+                prop(box, 'measure', 'Shows', 'select', n, {choices: [['count', 'How many records'], ['sum', 'The sum of a column'],
+                    ['avg', 'The average of a column'], ['min', 'The smallest'], ['max', 'The largest']]});
+                if (n.measure && n.measure !== 'count') {
+                    prop(box, 'column', 'Column', 'text', n);
+                }
+                prop(box, 'decimals', 'Decimals', 'number', n);
+            } else {
+                prop(box, 'value', 'Value', 'text', n);
+            }
+            prop(box, 'prefix', 'Before the number', 'text', n, {note: 'For example $'});
+            prop(box, 'suffix', 'After the number', 'text', n);
+            prop(box, 'icon', 'Icon (a character or emoji)', 'text', n);
+            prop(box, 'note', 'Small text below', 'text', n);
+            prop(box, 'link', 'Opens (route name or /path)', 'text', n, {note: 'Empty: not a link.'});
+        } else if (t === 'progress') {
+            prop(box, 'label', 'Label', 'text', n);
+            prop(box, 'value', 'Percent (0 to 100)', 'number', n);
+            prop(box, 'style', 'Color', 'select', n, {choices: [['primary', 'Main'], ['success', 'Green'], ['warning', 'Orange'],
+                ['danger', 'Red']]});
+        } else if (t === 'image') {
+            prop(box, 'src', 'Picture', 'text', n, {note: 'A path in public/ (images/logo.png) or a full address (https://...).'});
+            prop(box, 'alt', 'Text for screen readers', 'text', n);
+            prop(box, 'width', 'Width in pixels (0 = as it is)', 'number', n);
+            prop(box, 'caption', 'Caption', 'text', n);
+            prop(box, 'rounded', 'Rounded corners', 'check', n);
+        } else if (t === 'calendar') {
+            prop(box, 'title', 'Title', 'text', n);
+            prop(box, 'model', 'Records of the model', 'select', n, {choices: modelChoices('(choose a model)')});
+            prop(box, 'date', 'Date column', 'text', n, {note: 'A date or date and time column, for example starts_at.'});
+            prop(box, 'label', 'Column shown', 'text', n, {note: 'For example title or name.'});
+            prop(box, 'route', 'Clicking opens (route name)', 'text', n, {note: 'Gets the record, for example visits.show. Empty: no link.'});
+            prop(box, 'months', 'Months before and after today', 'number', n);
+            prop(box, 'monday', 'Weeks start on Monday', 'check', n);
+        } else if (t === 'files') {
+            prop(box, 'title', 'Title', 'text', n);
+            prop(box, 'folder', 'Folder', 'text', n, {note: 'In storage/app/jrfiles (not public: files are sent only by the page).'});
+            prop(box, 'accept', 'File kinds allowed', 'text', n, {note: 'For example pdf,docx,jpg. Empty: any (scripts are renamed).'});
+            prop(box, 'max_kb', 'Largest file (KB)', 'number', n);
+            prop(box, 'upload', 'People can upload', 'check', n);
+            prop(box, 'delete', 'People can delete', 'check', n);
+            var fnote = document.createElement('p');
+            fnote.className = 'muted';
+            fnote.textContent = 'Works on a page made with Blade (not Livewire, a module or a modal): its controller lists, takes, '
+                + 'sends and deletes the files. Without a login in the app, anyone who opens the page can use it.';
+            box.appendChild(fnote);
         } else if (t === 'card' || t === 'tab') {
             prop(box, 'title', 'Title', 'text', n);
+            if (t === 'card') {
+                prop(box, 'collapsible', 'Opens and closes', 'check', n);
+                if (n.collapsible) {
+                    prop(box, 'open', 'Open at first', 'check', n);
+                }
+            }
             if (t === 'tab') {
                 box.appendChild(actionButton('Remove this tab', function () { remove(n.id); }));
             }
@@ -1364,6 +1624,11 @@
                     });
                 }});
             prop(box, 'per_page', 'Rows a page (0 = all)', 'number', n);
+            prop(box, 'interactive', 'Search, sort and CSV in the browser', 'check', n);
+            if (n.interactive) {
+                prop(box, 'page_size', 'Rows shown at a time (0 = all)', 'number', n, {note: 'With this on, set "Rows a page" to 0 so '
+                    + 'the browser searches all the rows (good up to about a thousand).'});
+            }
         }
         if (FIELD_TYPES.indexOf(t) >= 0 || t === 'form' || t === 'button' || t === 'submit') {
             advanced(box, n);

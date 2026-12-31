@@ -63,7 +63,21 @@ public final class Design {
     /** box = an element of a page read from a file, kept as written (its tag and attributes) around its parts. */
     public static final Set<String> CONTAINERS = Set.of("form", "card", "row", "col", "tabs", "tab", "box");
     public static final Set<String> OTHERS = Set.of("heading", "paragraph", "divider", "alert", "button", "submit",
-            "table", "html", "tabnav", "include");
+            "table", "html", "tabnav", "include", "stat", "progress", "image", "calendar", "files");
+    /**
+     * Components of the jrui library (public/vendor/jrpilot/jrui.js) a field can use ("ui"), with the field
+     * types each sits on: the field keeps its type, so saving, rules and columns stay those of that type.
+     */
+    public static final Map<String, Set<String>> UI = Map.ofEntries(
+            Map.entry("rating", Set.of("number")), Map.entry("slider", Set.of("number")),
+            Map.entry("money", Set.of("number")), Map.entry("tags", Set.of("text")),
+            Map.entry("mask", Set.of("text", "tel")), Map.entry("search", Set.of("select", "multiselect")),
+            Map.entry("strength", Set.of("password")), Map.entry("dropzone", Set.of("file")),
+            Map.entry("markdown", Set.of("textarea", "notes")), Map.entry("signature", Set.of("textarea")));
+    /** The looks of a tabs part: tabs, an accordion, or steps with Next and Back. */
+    public static final Set<String> LOOKS = Set.of("tabs", "accordion", "steps");
+    /** What a stat card shows of its model. */
+    public static final Set<String> MEASURES = Set.of("count", "sum", "avg", "min", "max");
     /** Line items: a list of rows, each with the fields in its children. */
     public static final String REPEATER = "repeater";
     /** The fields a line of a repeater can have. */
@@ -314,6 +328,27 @@ public final class Design {
         if (!kind.equals("module")) {
             d.remove("api");
         }
+        Set<String> told = new HashSet<>();
+        if (!kind.equals("page") || Json.str(d, "stack", "blade").equals("livewire") || Json.bool(d, "only_view", false)) {
+            dropParts(d, Set.of("files"), "@@ needs a page made with Blade and its own controller (not Livewire, a module, a "
+                    + "modal or only the view): it was left out.", warn, told);
+        }
+        if (kind.equals("modal")) {
+            dropParts(d, Set.of("calendar"), "@@ needs its page's controller: a modal has none, so it was left out.", warn,
+                    told);
+        }
+        Set<String> folders = new HashSet<>();
+        for (Map<String, Object> fm : fileManagers(d)) {
+            String f = Json.str(fm, "folder", "files");
+            String base = f;
+            for (int k = 2; !folders.add(f); k++) {
+                f = base + "_" + k;
+            }
+            if (!f.equals(base)) {
+                warn.add("Two file managers used the folder '" + base + "': the second now uses '" + f + "'.");
+                fm.put("folder", f);
+            }
+        }
         if (kind.equals("module") || kind.equals("api")) {
             if (kind.equals("module")) {
                 fixList(d);
@@ -414,6 +449,7 @@ public final class Design {
             if (t.equals("table")) {
                 fixTable(n);
             }
+            fixComponent(n, t);
             if (t.equals("button") || t.equals("submit")) {
                 String text = Json.str(n, "text", "").strip();
                 n.put("text", text.isEmpty() ? (t.equals("submit") ? "Save" : "Button") : text);
@@ -463,6 +499,7 @@ public final class Design {
                 c.put("id", newId(ids, next));
             }
             fixField(c, t, names, warn);
+            c.remove("ui"); // the line of a table keeps plain inputs
             c.remove("children");
             out.add(c);
         }
@@ -587,6 +624,230 @@ public final class Design {
         }
         if (t.equals("textarea") || t.equals("notes")) {
             n.put("rows", Math.max(2, Math.min(30, Json.num(n, "rows", t.equals("notes") ? 6 : 3))));
+        }
+        fixUi(n, t, warn);
+    }
+
+    /** A field's jrui component: kept only on the field types it fits, with its settings filled in. */
+    private static void fixUi(Map<String, Object> n, String t, List<String> warn) {
+        String ui = Json.str(n, "ui", "").strip().toLowerCase(Locale.ROOT);
+        if (ui.isEmpty() || ui.equals("none")) {
+            n.remove("ui");
+            return;
+        }
+        if (!UI.containsKey(ui) || !UI.get(ui).contains(t)) {
+            warn.add("'" + Json.str(n, "name", "") + "' cannot show as " + ui + " (a " + t + " field): it shows as usual.");
+            n.remove("ui");
+            return;
+        }
+        n.put("ui", ui);
+        switch (ui) {
+            case "rating": {
+                int max = Math.max(1, Math.min(10, (int) number(Json.str(n, "max", ""), 5)));
+                int min = Math.max(0, Math.min(max, (int) number(Json.str(n, "min", ""), 1)));
+                n.put("max", String.valueOf(max));
+                n.put("min", String.valueOf(min));
+                n.remove("step");
+                break;
+            }
+            case "slider": {
+                double min = number(Json.str(n, "min", ""), 0);
+                double max = number(Json.str(n, "max", ""), 100);
+                if (max <= min) {
+                    max = min + 100;
+                }
+                n.put("min", plainNumber(min));
+                n.put("max", plainNumber(max));
+                double step = number(Json.str(n, "step", ""), 1);
+                n.put("step", plainNumber(step > 0 ? step : 1));
+                String suffix = Json.str(n, "suffix", "").strip().replaceAll("[<>\"'{}@]", "");
+                n.put("suffix", suffix.substring(0, Math.min(6, suffix.length())));
+                break;
+            }
+            case "money": {
+                n.put("step", "0.01");
+                if (Json.str(n, "min", "").isBlank()) {
+                    n.put("min", "0");
+                }
+                String cur = Json.str(n, "currency", "$").strip().replaceAll("[<>\"'{}@]", "");
+                n.put("currency", cur.isEmpty() ? "$" : cur.substring(0, Math.min(4, cur.length())));
+                break;
+            }
+            case "mask": {
+                String mask = Json.str(n, "mask", "").strip().replaceAll("[^0-9A*()\\-+./: #]", "");
+                n.put("mask", mask.isEmpty() ? "(999) 999-9999" : mask.substring(0, Math.min(40, mask.length())));
+                break;
+            }
+            case "signature":
+                n.remove("maxlength");
+                n.remove("placeholder");
+                break;
+            default:
+        }
+    }
+
+    private static double number(String s, double def) {
+        try {
+            return s == null || s.isBlank() ? def : Double.parseDouble(s.strip());
+        } catch (NumberFormatException e) {
+            return def;
+        }
+    }
+
+    private static String plainNumber(double v) {
+        return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v);
+    }
+
+    /** The settings of the new display parts, the looks of tabs and cards, and an interactive table. */
+    private static void fixComponent(Map<String, Object> n, String t) {
+        switch (t) {
+            case "tabs": {
+                String look = Json.str(n, "look", "tabs");
+                if (LOOKS.contains(look) && !look.equals("tabs")) {
+                    n.put("look", look);
+                } else {
+                    n.remove("look");
+                }
+                break;
+            }
+            case "card":
+                if (Json.bool(n, "collapsible", false)) {
+                    n.put("collapsible", true);
+                    n.put("open", Json.bool(n, "open", true));
+                } else {
+                    n.remove("collapsible");
+                    n.remove("open");
+                }
+                break;
+            case "table":
+                if (Json.bool(n, "interactive", false)) {
+                    n.put("interactive", true);
+                    n.put("page_size", Math.max(0, Math.min(200, Json.num(n, "page_size", 10))));
+                } else {
+                    n.remove("interactive");
+                    n.remove("page_size");
+                }
+                break;
+            case "stat": {
+                n.put("label", Json.str(n, "label", "").isBlank() ? "Total" : Json.str(n, "label", "").strip());
+                n.put("model", Inflector.studly(Json.str(n, "model", "").replaceAll("[^A-Za-z0-9_]", "")));
+                String m = Json.str(n, "measure", "count");
+                n.put("measure", MEASURES.contains(m) ? m : "count");
+                n.put("column", slug(Json.str(n, "column", ""), "_"));
+                if (!Json.str(n, "measure", "").equals("count") && Json.str(n, "column", "").isEmpty()) {
+                    n.put("measure", "count");
+                }
+                for (String k : new String[] {"value", "prefix", "suffix", "icon", "note"}) {
+                    n.put(k, Json.str(n, k, "").strip());
+                }
+                n.put("decimals", Math.max(0, Math.min(4, Json.num(n, "decimals", 0))));
+                String link = Json.str(n, "link", "").strip();
+                n.put("link", link.matches("[A-Za-z0-9_.\\-]+|/[A-Za-z0-9_.\\-/]*|https?://\\S+") ? link : "");
+                break;
+            }
+            case "progress": {
+                n.put("label", Json.str(n, "label", "").strip());
+                n.put("value", Math.max(0, Math.min(100, Json.num(n, "value", 50))));
+                String style = Json.str(n, "style", "primary");
+                n.put("style", Set.of("primary", "success", "warning", "danger").contains(style) ? style : "primary");
+                break;
+            }
+            case "image": {
+                String src = Json.str(n, "src", "").strip();
+                boolean ok = src.matches("https?://[^\\s\"'<>]+") || src.matches("/?[A-Za-z0-9_\\-./]+")
+                        && !src.contains("..");
+                n.put("src", ok ? src : "");
+                n.put("alt", Json.str(n, "alt", "").strip());
+                n.put("caption", Json.str(n, "caption", "").strip());
+                n.put("width", Math.max(0, Math.min(2000, Json.num(n, "width", 0))));
+                n.put("rounded", Json.bool(n, "rounded", true));
+                break;
+            }
+            case "calendar": {
+                n.put("title", Json.str(n, "title", "").strip());
+                n.put("model", Inflector.studly(Json.str(n, "model", "").replaceAll("[^A-Za-z0-9_]", "")));
+                n.put("date", slug(Json.str(n, "date", ""), "_"));
+                n.put("label", slug(Json.str(n, "label", ""), "_"));
+                String route = Json.str(n, "route", "").strip();
+                n.put("route", route.matches("[A-Za-z0-9_.\\-]+") ? route : "");
+                n.put("monday", Json.bool(n, "monday", false));
+                n.put("months", Math.max(1, Math.min(36, Json.num(n, "months", 12))));
+                break;
+            }
+            case "files": {
+                String folder = slug(Json.str(n, "folder", ""), "_");
+                n.put("folder", folder.isEmpty() ? "files" : folder);
+                n.put("title", Json.str(n, "title", "").strip());
+                n.put("upload", Json.bool(n, "upload", true));
+                n.put("delete", Json.bool(n, "delete", true));
+                StringBuilder acc = new StringBuilder();
+                for (String x : Json.str(n, "accept", "").split("[,\\s]+")) {
+                    String e = x.strip().toLowerCase(Locale.ROOT).replaceAll("^\\.", "");
+                    if (e.matches("[a-z0-9]{1,10}")) {
+                        acc.append(acc.length() == 0 ? "" : ",").append(e);
+                    }
+                }
+                n.put("accept", acc.toString());
+                n.put("max_kb", Math.max(1, Math.min(102400, Json.num(n, "max_kb", 10240))));
+                break;
+            }
+            default:
+        }
+    }
+
+    /** Does the page use the jrui library (its script and its look)? */
+    public static boolean usesJrui(Map<String, Object> d) {
+        for (Map<String, Object> n : all(d)) {
+            String t = type(n);
+            if (!Json.str(n, "ui", "").isEmpty() || Set.of("stat", "progress", "image", "calendar", "files").contains(t)
+                    || !Json.str(n, "look", "").isEmpty() || Json.bool(n, "collapsible", false)
+                    || Json.bool(n, "interactive", false)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The file manager parts of a page. */
+    public static List<Map<String, Object>> fileManagers(Map<String, Object> d) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> n : all(d)) {
+            if (type(n).equals("files")) {
+                out.add(n);
+            }
+        }
+        return out;
+    }
+
+    /** Leaves out the parts of these types (with a warning once per type). */
+    private static void dropParts(Map<String, Object> parent, Set<String> types, String why, List<String> warn,
+            Set<String> told) {
+        Object c = parent.get(parent.containsKey("items") && !parent.containsKey("type") ? "items" : "children");
+        if (!(c instanceof List)) {
+            return;
+        }
+        @SuppressWarnings("unchecked")
+        List<Object> list = (List<Object>) c;
+        list.removeIf(o -> {
+            if (o instanceof Map) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> m = (Map<String, Object>) o;
+                String t = type(m);
+                if (types.contains(t)) {
+                    if (told.add(t)) {
+                        warn.add(why.replace("@@", t.equals("files") ? "The file manager" : "The " + t + " part"));
+                    }
+                    return true;
+                }
+            }
+            return false;
+        });
+        for (Object o : list) {
+            if (o instanceof Map) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> m = (Map<String, Object>) o;
+                dropParts(m, types, why, warn, told);
+            }
         }
     }
 

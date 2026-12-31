@@ -50,6 +50,10 @@ public final class BladeWriter {
     private final Map<String, String[]> data = new LinkedHashMap<>();
     private boolean tabsScript;
     private boolean rowsScript;
+    /** The page uses jrui components: its script and look are added once. */
+    private boolean jrui;
+    /** The version of jrui.js / jrui.css the builder copies into the app. */
+    public static final String JRUI_VERSION = "1.0.0";
     /** page, create, edit (module pages: values from $record), modal. */
     private String mode = "page";
     private String routeBase = "";
@@ -151,6 +155,7 @@ public final class BladeWriter {
         data.clear();
         tabsScript = false;
         rowsScript = false;
+        jrui = false;
         routeBase = Json.str(d, "name", "page");
         String one = one(d);
         String title;
@@ -288,6 +293,28 @@ public final class BladeWriter {
         String t = Design.type(f);
         String n = Json.str(f, "name", "");
         String v = "$record->" + n;
+        switch (Json.str(f, "ui", "")) {
+            case "rating": {
+                int max = Json.num(f, "max", 5);
+                return "<span title=\"{{ " + v + " }} / " + max + "\" style=\"color:#f59e0b\">{{ str_repeat('\u2605', (int) " + v
+                        + ") }}</span><span style=\"color:#d1d5db\">{{ str_repeat('\u2605', max(0, " + max + " - (int) " + v
+                        + ")) }}</span>";
+            }
+            case "money":
+                return "{{ " + v + " === null ? '' : '" + php(Json.str(f, "currency", "$")) + "' . number_format((float) " + v
+                        + ", 2) }}";
+            case "slider":
+                return "{{ " + v + " }}" + text(Json.str(f, "suffix", ""));
+            case "markdown":
+                jrui = true;
+                return "<div class=\"jrui-md-view\">{!! \\Illuminate\\Support\\Str::markdown((string) " + v
+                        + ", ['html_input' => 'escape', 'allow_unsafe_links' => false]) !!}</div>";
+            case "signature":
+                jrui = true;
+                return "@if (is_string(" + v + ") && str_starts_with(" + v + ", 'data:image/png;base64,'))<img src=\"{{ " + v
+                        + " }}\" alt=\"Signature\" class=\"jrui-signature-img\">@endif";
+            default:
+        }
         switch (t) {
             case "checkbox": case "toggle":
                 return "{{ " + v + " ? 'Yes' : 'No' }}";
@@ -602,8 +629,8 @@ public final class BladeWriter {
     public String livewirePage(Map<String, Object> d) {
         mode = "page";
         String body = body(d);
-        return mark(d) + "<div" + Ui.cls(css.equals("tailwind") ? "space-y-6" : "") + ">\n" + indent(lwFlash(), 4)
-                + indent(body, 4) + "</div>\n";
+        return mark(d) + lwAssets("<div" + Ui.cls(css.equals("tailwind") ? "space-y-6" : "") + ">\n" + indent(lwFlash(), 4)
+                + indent(body, 4) + "</div>\n");
     }
 
     /** A Livewire modal: a button and a dialog shown while $open is true. */
@@ -611,10 +638,10 @@ public final class BladeWriter {
         mode = "modal";
         String body = body(d);
         mode = "page";
-        return mark(d) + "<div>\n    <button type=\"button\"" + Ui.cls(ui.primary) + " wire:click=\"$set('open', true)\">"
+        return mark(d) + lwAssets("<div>\n    <button type=\"button\"" + Ui.cls(ui.primary) + " wire:click=\"$set('open', true)\">"
                 + text(Json.str(d, "trigger", "Open")) + "</button>\n\n    @if ($open)\n"
                 + indent(overlay(text(Json.str(d, "title", "")), indent(lwFlash(), 0) + body, "$set('open', false)"), 8)
-                + "    @endif\n</div>\n";
+                + "    @endif\n</div>\n");
     }
 
     /** A dialog over the page (no JavaScript: Livewire shows it while a property is true). */
@@ -650,6 +677,7 @@ public final class BladeWriter {
         data.clear();
         tabsScript = false;
         rowsScript = false;
+        jrui = false;
         routeBase = Json.str(d, "name", "records");
         mode = "index";
         String one = one(d);
@@ -737,10 +765,52 @@ public final class BladeWriter {
         mode = "page";
         b.append("\n    @if ($showForm)\n").append(indent(overlay("{{ $editingId ? 'Edit " + php(one) + "' : 'New " + php(one)
                 + "' }}", form, "cancel"), 8)).append("    @endif\n</div>\n");
-        return mark(d) + b;
+        return mark(d) + lwAssets(b.toString());
     }
 
     private String lwField(Map<String, Object> f) {
+        String html = lwFieldHtml(f);
+        return uiAttrs(f).isEmpty() ? html : lwIgnore(html);
+    }
+
+    /**
+     * A jrui component draws its own elements next to the input: Livewire must not remove them when it updates
+     * the page, so the input is wrapped in wire:ignore (its error message stays outside and still updates).
+     */
+    static String lwIgnore(String html) {
+        String[] lines = html.split("\n", -1);
+        StringBuilder b = new StringBuilder();
+        int start = -1;
+        int end = -1;
+        for (int k = 0; k < lines.length; k++) {
+            String l = lines[k].strip();
+            if (start < 0 && (l.startsWith("<input ") && !l.startsWith("<input type=\"hidden\"") || l.startsWith("<select ")
+                    || l.startsWith("<textarea "))) {
+                start = k;
+                end = l.startsWith("<select ") ? -1 : k;
+            } else if (start >= 0 && end < 0 && l.equals("</select>")) {
+                end = k;
+            }
+        }
+        if (start < 0 || end < 0) {
+            return html;
+        }
+        for (int k = 0; k < lines.length; k++) {
+            if (k == start) {
+                b.append("    <div wire:ignore>\n");
+            }
+            b.append(k >= start && k <= end ? "    " + lines[k] : lines[k]);
+            if (k < lines.length - 1) {
+                b.append("\n");
+            }
+            if (k == end) {
+                b.append("    </div>\n");
+            }
+        }
+        return b.toString();
+    }
+
+    private String lwFieldHtml(Map<String, Object> f) {
         String t = Design.type(f);
         String name = Json.str(f, "name", "field");
         String key = t.equals("file") ? upload(name) : "form." + name;
@@ -768,7 +838,7 @@ public final class BladeWriter {
                 boolean many = t.equals("multiselect");
                 StringBuilder b = new StringBuilder(open + labelTag);
                 b.append("    <select id=\"").append(name).append("\"").append(ui.inputClass(bs ? "form-select" : ui.select, key))
-                        .append(model).append(many ? " multiple" : "").append(">\n");
+                        .append(model).append(uiAttrs(f)).append(many ? " multiple" : "").append(">\n");
                 if (!many) {
                     String ph = Json.str(f, "placeholder", "");
                     b.append("        <option value=\"\">").append(text(ph.isBlank() ? "Choose..." : ph)).append("</option>\n");
@@ -814,7 +884,7 @@ public final class BladeWriter {
                 String accept = Json.str(f, "accept", "").strip();
                 return open + labelTag + "    <input type=\"file\" id=\"" + name + "\"" + ui.inputClass(ui.input, key)
                         + " wire:model=\"" + key + "\"" + (multiple ? " multiple" : "") + (accept.isEmpty() ? "" : " accept=\""
-                        + attr(accept) + "\"") + ">\n    <div wire:loading wire:target=\"" + key + "\"" + Ui.cls(ui.muted)
+                        + attr(accept) + "\"") + uiAttrs(f) + ">\n    <div wire:loading wire:target=\"" + key + "\"" + Ui.cls(ui.muted)
                         + ">Uploading...</div>\n" + error + helpLine + "</div>\n";
             }
             default: {
@@ -936,6 +1006,7 @@ public final class BladeWriter {
         data.clear();
         tabsScript = false;
         rowsScript = false;
+        jrui = false;
         routeBase = Json.str(d, "name", "page");
         return nodes(Design.children(d));
     }
@@ -961,6 +1032,7 @@ public final class BladeWriter {
         data.clear();
         tabsScript = false;
         rowsScript = false;
+        jrui = false;
         routeBase = Json.str(d, "name", "page");
         String k = Design.kind(d);
         mode = k.equals("module") ? "edit" : k.equals("modal") ? "modal" : "page";
@@ -998,6 +1070,11 @@ public final class BladeWriter {
 
     private String node(Map<String, Object> n) {
         String t = Design.type(n);
+        if (!Json.str(n, "ui", "").isEmpty() || Set.of("stat", "progress", "image", "calendar", "files").contains(t)
+                || Json.bool(n, "interactive", false) || Json.bool(n, "collapsible", false)
+                || !Json.str(n, "look", "").isEmpty() && lw == 0) {
+            jrui = true;
+        }
         if (lw > 0) {
             if (Design.FIELDS.contains(t)) {
                 return lwField(n);
@@ -1042,6 +1119,11 @@ public final class BladeWriter {
                 return "<div" + Ui.cls(alertClass(Json.str(n, "style", "info"))) + " role=\"alert\">"
                         + text(Json.str(n, "text", "")) + "</div>\n";
             case "table": return table(n);
+            case "stat": return stat(n);
+            case "progress": return progress(n);
+            case "image": return image(n);
+            case "calendar": return calendar(n);
+            case "files": return fileManager(n);
             case "box": return box(n);
             case "include": return Json.str(n, "directive", "@include('" + Json.str(n, "view", "") + "')") + "\n";
             case "tabnav": {
@@ -1115,12 +1197,35 @@ public final class BladeWriter {
     }
 
     private void scripts(StringBuilder b) {
+        if (jrui) {
+            b.append("\n").append(jruiAssets());
+        }
         if (tabsScript) {
             b.append("\n").append(TABS_SCRIPT);
         }
         if (rowsScript) {
             b.append("\n").append(ROWS_SCRIPT);
         }
+    }
+
+    /** The jrui script and look (once a page, even with several components or a modal in it). */
+    private String jruiAssets() {
+        String tags = "<link rel=\"stylesheet\" href=\"{{ asset('vendor/jrpilot/jrui.css') }}?v=" + JRUI_VERSION + "\">\n"
+                + "<script src=\"{{ asset('vendor/jrpilot/jrui.js') }}?v=" + JRUI_VERSION + "\" defer></script>\n";
+        return p.major == 0 || p.major >= 8 ? "@once\n" + tags + "@endonce\n" : tags;
+    }
+
+    /** A Livewire view keeps one root element: the jrui tags go inside it, at its end. */
+    private String lwAssets(String view) {
+        if (!jrui || !view.endsWith("</div>\n")) {
+            return view;
+        }
+        return view.substring(0, view.length() - "</div>\n".length()) + indent(jruiAssets(), 4) + "</div>\n";
+    }
+
+    /** True if the design uses jrui: the files to copy into the app's public/vendor/jrpilot. */
+    public static boolean needsJrui(Map<String, Object> d) {
+        return Design.usesJrui(d);
     }
 
     // ---------------------------------------------------------------- line items
@@ -1254,6 +1359,9 @@ public final class BladeWriter {
 
     private String card(Map<String, Object> n) {
         String title = Json.str(n, "title", "");
+        if (Json.bool(n, "collapsible", false)) {
+            return collapsible(n, title);
+        }
         if (css.equals("bootstrap")) {
             return "<div class=\"card mb-3\">\n" + (title.isEmpty() ? "" : "    <div class=\"card-header\">" + text(title)
                     + "</div>\n") + "    <div class=\"card-body\">\n" + indent(nodes(Design.children(n)), 8)
@@ -1263,6 +1371,24 @@ public final class BladeWriter {
         return "<div" + Ui.cls(tw ? "space-y-4 rounded-lg border border-gray-200 bg-white p-6 shadow-sm" : "") + ">\n"
                 + (title.isEmpty() ? "" : "    <h2" + Ui.cls(tw ? "text-lg font-semibold text-gray-900" : "") + ">"
                 + text(title) + "</h2>\n") + indent(nodes(Design.children(n)), 4) + "</div>\n";
+    }
+
+    /** A card that opens and closes (details / summary: no script needed). */
+    private String collapsible(Map<String, Object> n, String title) {
+        String open = Json.bool(n, "open", true) ? " open" : "";
+        String t = text(title.isEmpty() ? "Section" : title);
+        if (css.equals("bootstrap")) {
+            return "<details class=\"jrui-card card mb-3\"" + open + ">\n    <summary class=\"card-header\">" + t
+                    + "</summary>\n    <div class=\"card-body\">\n" + indent(nodes(Design.children(n)), 8)
+                    + "    </div>\n</details>\n";
+        }
+        if (css.equals("tailwind")) {
+            return "<details class=\"jrui-card rounded-lg border border-gray-200 bg-white p-6 shadow-sm\"" + open + ">\n"
+                    + "    <summary class=\"text-lg font-semibold text-gray-900\">" + t + "</summary>\n    <div class=\"mt-4 "
+                    + "space-y-4\">\n" + indent(nodes(Design.children(n)), 8) + "    </div>\n</details>\n";
+        }
+        return "<details class=\"jrui-card\"" + open + ">\n    <summary><strong>" + t + "</strong></summary>\n"
+                + indent(nodes(Design.children(n)), 4) + "</details>\n";
     }
 
     private String row(Map<String, Object> n) {
@@ -1286,6 +1412,21 @@ public final class BladeWriter {
         String tag = Json.str(n, "tag", "div");
         String open = withAttrs("<" + tag + ">", n, tag);
         return open + "\n" + indent(nodes(Design.children(n)), 4) + "</" + tag + ">\n";
+    }
+
+    /**
+     * An accordion or steps: each tab is a section with its title. Without the script every section shows
+     * (with it, one at a time). Steps open at the first field with an error after saving.
+     */
+    private String sections(Map<String, Object> n, String look) {
+        StringBuilder b = new StringBuilder("<div class=\"jrui-" + look + "\" data-jrui=\"" + look + "\" data-jrui-errors=\""
+                + "{{ $errors->any() ? implode(',', $errors->keys()) : '' }}\">\n");
+        for (Map<String, Object> tab : Design.children(n)) {
+            b.append("    <section class=\"jrui-section\">\n        <h3 class=\"jrui-section-title\">")
+                    .append(text(Json.str(tab, "title", "Section"))).append("</h3>\n        <div class=\"jrui-section-body\">\n")
+                    .append(indent(nodes(Design.children(tab)), 12)).append("        </div>\n    </section>\n");
+        }
+        return b.append("</div>\n").toString();
     }
 
     /** Tabs read from a page keep its markup: its header element, link style, ids, icons and pane classes. */
@@ -1357,6 +1498,10 @@ public final class BladeWriter {
     private String tabs(Map<String, Object> n) {
         if (pageTabs(n) && lw == 0) {
             return (Json.str(n, "nav", "").equals("separate") ? "" : tabNav(n)) + pagePanes(n);
+        }
+        String look = Json.str(n, "look", "");
+        if (look.equals("accordion") || look.equals("steps")) {
+            return sections(n, look);
         }
         List<Map<String, Object>> tabs = Design.children(n);
         String id = Json.str(n, "id", "tabs");
@@ -1489,7 +1634,7 @@ public final class BladeWriter {
                 StringBuilder b = new StringBuilder(open + labelTag);
                 b.append("    <select id=\"").append(name).append("\" name=\"").append(name).append(many ? "[]" : "")
                         .append("\"").append(ui.inputClass(css.equals("bootstrap") ? "form-select" : ui.select, name))
-                        .append(attrs).append(many ? " multiple" : "").append(">\n");
+                        .append(attrs).append(uiAttrs(f)).append(many ? " multiple" : "").append(">\n");
                 if (!many) {
                     b.append("        <option value=\"\">").append(text(Json.str(f, "placeholder", "").isBlank()
                             ? "Choose..." : Json.str(f, "placeholder", ""))).append("</option>\n");
@@ -1539,8 +1684,8 @@ public final class BladeWriter {
                 String accept = Json.str(f, "accept", "").strip();
                 return open + labelTag + "    <input type=\"file\" id=\"" + name + "\" name=\"" + name + (multiple ? "[]"
                         : "") + "\"" + ui.inputClass(ui.input, name) + (req ? " required" : "") + (multiple ? " multiple"
-                        : "") + (accept.isEmpty() ? "" : " accept=\"" + attr(accept) + "\"") + ">\n" + error + helpLine
-                        + "</div>\n";
+                        : "") + (accept.isEmpty() ? "" : " accept=\"" + attr(accept) + "\"") + uiAttrs(f) + ">\n" + error
+                        + helpLine + "</div>\n";
             }
             default: {
                 String type = t.equals("datetime") ? "datetime-local" : t;
@@ -1604,6 +1749,128 @@ public final class BladeWriter {
         return var;
     }
 
+    private String tableTitle(String title) {
+        return "<h2" + Ui.cls(css.equals("tailwind") ? "text-lg font-semibold text-gray-900" : css.equals("bootstrap")
+                ? "h5 mt-3" : "") + ">" + text(title) + "</h2>\n";
+    }
+
+    /** A variable for the controller to fill, named after the model and unique in the page. */
+    private String dataVar(String model, String what, String expr) {
+        String base = Inflector.camel(Inflector.snake(model)) + what;
+        String var = base;
+        for (int k = 2; data.containsKey(var); k++) {
+            var = base + k;
+        }
+        data.put(var, new String[] {expr, model});
+        return var;
+    }
+
+    /** A link of a part: a route name, a path of the app or a full address. */
+    private static String href(String link) {
+        if (link.matches("https?://\\S+")) {
+            return attr(link);
+        }
+        if (link.startsWith("/")) {
+            return "{{ url('" + php(link) + "') }}";
+        }
+        return "{{ route('" + php(link) + "') }}";
+    }
+
+    /** A number with its label: the count (or sum...) of a model's records, or a fixed text. */
+    private String stat(Map<String, Object> n) {
+        String model = Json.str(n, "model", "");
+        String measure = Json.str(n, "measure", "count");
+        String column = Json.str(n, "column", "");
+        String value;
+        if (!model.isEmpty()) {
+            String expr = model + "::query()->" + (measure.equals("count") ? "count()" : measure + "('" + column + "')");
+            String var = dataVar(model, Character.toUpperCase(measure.charAt(0)) + measure.substring(1), expr);
+            value = "{{ number_format((float) $" + var + ", " + Json.num(n, "decimals", 0) + ") }}";
+        } else {
+            value = text(Json.str(n, "value", "0"));
+        }
+        String icon = Json.str(n, "icon", "");
+        String link = Json.str(n, "link", "");
+        String tag = link.isEmpty() ? "div" : "a";
+        StringBuilder b = new StringBuilder("<" + tag + " class=\"jrui-stat\"" + (link.isEmpty() ? "" : " href=\"" + href(link)
+                + "\"") + ">\n");
+        if (!icon.isEmpty()) {
+            b.append("    <div class=\"jrui-stat-icon\" aria-hidden=\"true\">").append(text(icon)).append("</div>\n");
+        }
+        b.append("    <div>\n        <div class=\"jrui-stat-label\">").append(text(Json.str(n, "label", "Total")))
+                .append("</div>\n        <div class=\"jrui-stat-value\">").append(text(Json.str(n, "prefix", ""))).append(value)
+                .append(text(Json.str(n, "suffix", ""))).append("</div>\n");
+        if (!Json.str(n, "note", "").isEmpty()) {
+            b.append("        <div class=\"jrui-stat-note\">").append(text(Json.str(n, "note", ""))).append("</div>\n");
+        }
+        return b.append("    </div>\n</").append(tag).append(">\n").toString();
+    }
+
+    private String progress(Map<String, Object> n) {
+        int v = Json.num(n, "value", 50);
+        String label = text(Json.str(n, "label", ""));
+        String style = Json.str(n, "style", "primary");
+        return "<div class=\"jrui-progress" + (style.equals("primary") ? "" : " " + style) + "\">\n"
+                + "    <div class=\"jrui-progress-head\"><span>" + label + "</span><span>" + v + "%</span></div>\n"
+                + "    <div class=\"jrui-progress-bar\" role=\"progressbar\" aria-valuenow=\"" + v + "\" aria-valuemin=\"0\" "
+                + "aria-valuemax=\"100\"" + (label.isEmpty() ? "" : " aria-label=\"" + attr(Json.str(n, "label", "")) + "\"")
+                + "><span style=\"width: " + v + "%\"></span></div>\n</div>\n";
+    }
+
+    private String image(Map<String, Object> n) {
+        String src = Json.str(n, "src", "");
+        if (src.isEmpty()) {
+            return "";
+        }
+        String url = src.matches("https?://.*") ? attr(src) : "{{ asset('" + php(src.replaceFirst("^/", "")) + "') }}";
+        int w = Json.num(n, "width", 0);
+        String caption = Json.str(n, "caption", "");
+        return "<figure class=\"jrui-image" + (Json.bool(n, "rounded", true) ? " rounded" : "") + "\">\n    <img src=\"" + url
+                + "\" alt=\"" + attr(Json.str(n, "alt", "")) + "\"" + (w > 0 ? " width=\"" + w + "\"" : "") + " loading=\"lazy\">\n"
+                + (caption.isEmpty() ? "" : "    <figcaption>" + text(caption) + "</figcaption>\n") + "</figure>\n";
+    }
+
+    /** A month calendar of a model's records by a date column (the controller sends a window of months). */
+    private String calendar(Map<String, Object> n) {
+        String model = Json.str(n, "model", "");
+        String date = Json.str(n, "date", "");
+        String title = Json.str(n, "title", "");
+        StringBuilder b = new StringBuilder(title.isEmpty() ? "" : tableTitle(title));
+        if (model.isEmpty() || date.isEmpty()) {
+            return b.append("<p").append(Ui.cls(ui.muted)).append(">Choose the calendar's model and date column.</p>\n")
+                    .toString();
+        }
+        String label = Json.str(n, "label", "").isEmpty() ? "id" : Json.str(n, "label", "");
+        String route = Json.str(n, "route", "");
+        int months = Json.num(n, "months", 12);
+        String expr = model + "::query()\n                ->whereBetween('" + date + "', [now()->subMonths(" + months
+                + ")->startOfMonth(), now()->addMonths(" + months + ")->endOfMonth()])\n                ->orderBy('" + date
+                + "')->limit(2000)->get()\n                ->map(fn ($row) => [\n                    'date' => $row->" + date
+                + " ? \\Illuminate\\Support\\Carbon::parse($row->" + date + ")->format('Y-m-d\\TH:i') : null,\n"
+                + "                    'title' => (string) $row->" + label + ",\n" + (route.isEmpty() ? ""
+                : "                    'url' => route('" + php(route) + "', $row),\n") + "                ])";
+        String var = dataVar(model, "Events", expr);
+        return b.append("<div data-jrui=\"calendar\"").append(Json.bool(n, "monday", false) ? " data-jrui-start=\"monday\"" : "")
+                .append(">\n    <script type=\"application/json\">@json($").append(var).append(")</script>\n")
+                .append("    <noscript>The calendar needs JavaScript.</noscript>\n</div>\n").toString();
+    }
+
+    /** A file manager of a folder: the page's controller lists, takes, sends and deletes its files. */
+    private String fileManager(Map<String, Object> n) {
+        String folder = Json.str(n, "folder", "files");
+        String title = Json.str(n, "title", "");
+        String accept = Json.str(n, "accept", "");
+        StringBuilder acc = new StringBuilder();
+        for (String e : accept.isEmpty() ? new String[0] : accept.split(",")) {
+            acc.append(acc.length() == 0 ? "" : ",").append('.').append(e);
+        }
+        return (title.isEmpty() ? "" : tableTitle(title)) + "<div data-jrui=\"files\" data-jrui-url=\"{{ route('" + routeBase
+                + ".files', '" + folder + "') }}\" data-jrui-token=\"{{ csrf_token() }}\" data-jrui-upload=\""
+                + (Json.bool(n, "upload", true) ? 1 : 0) + "\" data-jrui-delete=\"" + (Json.bool(n, "delete", true) ? 1 : 0)
+                + "\"" + (acc.length() == 0 ? "" : " data-jrui-accept=\"" + acc + "\"") + " data-jrui-max=\""
+                + Json.num(n, "max_kb", 10240) + "\">\n    <noscript>The file manager needs JavaScript.</noscript>\n</div>\n";
+    }
+
     private String table(Map<String, Object> n) {
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> cols = (List<Map<String, Object>>) (List<?>) (n.get("columns") instanceof List
@@ -1613,8 +1880,17 @@ public final class BladeWriter {
         String title = Json.str(n, "title", "").strip();
         StringBuilder b = new StringBuilder();
         if (!title.isEmpty()) {
-            b.append("<h2").append(Ui.cls(css.equals("tailwind") ? "text-lg font-semibold text-gray-900" : css.equals(
-                    "bootstrap") ? "h5 mt-3" : "")).append(">").append(text(title)).append("</h2>\n");
+            b.append(tableTitle(title));
+        }
+        if (Json.bool(n, "interactive", false)) {
+            // search, sorting, pages and CSV in the browser (jrui), around the same table
+            Map<String, Object> plain = new LinkedHashMap<>(n);
+            plain.remove("interactive");
+            plain.put("title", "");
+            b.append("<div data-jrui=\"table\" data-jrui-page=\"").append(Json.num(n, "page_size", 10))
+                    .append("\" data-jrui-csv=\"").append(attr(Design.slug(title.isEmpty() ? (model.isEmpty() ? "table" : model)
+                    : title, "-"))).append("\">\n").append(indent(table(plain), 4)).append("</div>\n");
+            return b.toString();
         }
         b.append("<div").append(Ui.cls(ui.tableWrap)).append(">\n    <table").append(Ui.cls(ui.table)).append(">\n")
                 .append("        <thead>\n            <tr>\n");
@@ -1679,6 +1955,26 @@ public final class BladeWriter {
         }
         if (Json.bool(f, "readonly", false)) {
             b.append(" readonly");
+        }
+        if (!t.equals("file") && !Design.CHOICE.contains(t)) {
+            b.append(uiAttrs(f));
+        }
+        return b.toString();
+    }
+
+    /** The data-jrui attributes of a field shown with a jrui component ("" for a plain field). */
+    static String uiAttrs(Map<String, Object> f) {
+        String ui = Json.str(f, "ui", "");
+        if (ui.isEmpty() || !Design.UI.containsKey(ui)) {
+            return "";
+        }
+        StringBuilder b = new StringBuilder(" data-jrui=\"" + ui + "\"");
+        String[][] opts = {{"money", "currency", "currency"}, {"slider", "suffix", "suffix"}, {"mask", "mask", "mask"}};
+        for (String[] o : opts) {
+            String v = Json.str(f, o[1], "");
+            if (ui.equals(o[0]) && !v.isEmpty()) {
+                b.append(" data-jrui-").append(o[2]).append("=\"").append(attr(v)).append('"');
+            }
         }
         return b.toString();
     }

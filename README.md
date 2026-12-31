@@ -385,7 +385,12 @@ public function listInvoices(Request $request, BillingClient $client, $customer)
   - fields: text, email, password, number, phone, web address, date, time, date and time, text area, notes, file upload, color, hidden;
   - choices: dropdown (options typed or taken from a model), multi-select, radio buttons, checkboxes, checkbox, switch;
   - layout: form, card or section, 2 or 3 columns, tabs, divider;
-  - content: heading, paragraph, message box, table (rows from a model, with pages), submit button, button or link.
+  - content: heading, paragraph, message box, table (rows from a model, with pages), submit button, button or link;
+  - smart fields: rating stars, slider, money, tags, masked input, searchable dropdown and multi-select, password with a strength meter, image upload with drop zone, Markdown editor, signature pad;
+  - layout: accordion, steps (a wizard), collapsible section;
+  - data and display: stat card, progress bar, image, data table with search and sorting, calendar, file manager.
+
+  The smart fields and the data and display parts are described in [Visual Builder components](#visual-builder-components).
 - **Change a part**: click it, then use the **Part** tab (label, name, required, placeholder, help, default value, options, more Laravel rules). Double-click a label to rename it on the page.
 - **Shortcuts**: Undo and Redo, Del removes, Ctrl+D copies, Alt+Up/Down moves.
 - **Code tab**: shows the Blade view and the controller as you build.
@@ -464,6 +469,35 @@ public function listInvoices(Request $request, BillingClient $client, $customer)
   **Runs when clicked / sent / changed** links a part to one of the page's functions. The part's id, classes and other HTML attributes can be changed in the Part tab, and they are kept when the page is built again.
 
 The builder never replaces a view or controller it did not make. Open a design again with **Open...**, or by running the builder while its JSON is open in the editor.
+
+## Visual Builder components
+
+The palette's **Smart fields**, **Layout** and **Data and display** groups add components drawn by the plugin's own small library, `jrui.js` and `jrui.css`. When a page uses one, **Build page** copies both files into the app's `public/vendor/jrpilot/`, so there is no CDN and they work offline. They look right with Tailwind, Bootstrap 5 (they take its main color) or no CSS framework.
+
+- **Smart fields** stay ordinary fields. A rating is still a number field, a signature is still a text area, a searchable dropdown is still a select. The form sends the same value, the controller checks it with the same rules, and the table gets the same column. Without JavaScript the plain field shows.
+  - **Rating stars** (a number, 1 to 10 stars), **Slider** (a number with its value shown, and an optional sign after it such as %), **Money** (a decimal number with a currency sign, shown with 2 decimals).
+  - **Tags** (a text field: type a word and press Enter; saved as `red, blue`), **Masked input** (a text or phone field typed into a pattern such as `(999) 999-9999`, where 9 = a digit, A = a letter, * = either; the controller checks the pattern too).
+  - **Searchable dropdown** and **Searchable multi-select** (a select with a search box and chips; works with options typed or taken from a model).
+  - **Password with strength meter** (and a Show button), **Image upload** (a drop zone with previews of the chosen pictures).
+  - **Markdown editor** (a toolbar and a Preview; the show page turns it into formatted text and shows any HTML typed in it as text), **Signature pad** (drawn with a mouse, pen or finger; saved in the record as a PNG, in a long text column, and drawn on the show page).
+  - Any field of a fitting type can use one: **Shown as** in the Part tab.
+- **Layout**:
+  - **Accordion**: sections with titles, one open at a time.
+  - **Steps (a wizard)**: one step at a time with Next and Back. Next checks the step's fields first, the form's save button shows on the last step, and after a failed save the step with the error opens.
+  - **Collapsible section**: a card that opens and closes (open or closed at first).
+  - Accordion and Steps are looks of the Tabs part (Part tab → Look). Livewire pages show them as tabs.
+- **Data and display**:
+  - **Stat card**: a label and a number, either the count, sum, average, smallest or largest of a model's column (worked out by the controller), or a fixed text. It can have an icon and a link.
+  - **Progress bar** and **Image** (a path in `public/` or a full address, with an optional caption).
+  - **Data table (search, sort)**: the Table part with **Search, sort and CSV in the browser**. It adds a search box, sorting by any column, pages and a CSV download. A cell that starts like a spreadsheet formula is written as text.
+  - **Calendar**: a month view of a model's records by a date column, with one column shown and an optional link to each record (a route such as `visits.show`). The controller sends the months around today (12 before and after by default), and the calendar moves month to month.
+  - **File manager**: lists, uploads, downloads and deletes the files of one folder.
+    - **Where files go:** `storage/app/jrfiles/<folder>`, which is not public. Files are sent only through the page's controller.
+    - **Limits:** the kinds of file allowed, the largest size, and whether people can upload or delete. Names are cleaned, a name already there gets `-2`, a script's name gets `.txt` added, and a name cannot reach another folder.
+    - **Where it works:** on a page made with Blade and its own controller (not Livewire, a module or a modal).
+    - **Logins:** without a login in the app, anyone who opens the page can use it, and the review notes say so.
+- **Livewire**: smart fields work in Livewire forms too. Each one is wrapped in `wire:ignore`, so Livewire keeps it drawn while its error message still updates.
+- **Open a Blade view...** and **Edit code** read these components back. Settings that the code does not show, such as a stat card's model, are kept from the design.
 
 ## Copilot on or off
 

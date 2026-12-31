@@ -179,6 +179,12 @@ final class PartCode {
                     + (parts.isEmpty() ? "" : " (it reads as " + kinds(parts) + ")") + ": change it, or press Cancel. Code "
                     + "that must stay word for word goes in a Blade code part.");
         }
+        // several parts (a calendar and the heading of its title...): the one of the old part's type keeps what the
+        // old part had that the code does not show (a calendar's model and columns)
+        List<Map<String, Object>> sameType = parts.stream().filter(x -> Design.type(x).equals(t)).toList();
+        if (sameType.size() == 1) {
+            carry(n, sameType.get(0), s.owner, s.inForm);
+        }
         for (Map<String, Object> x : parts) {
             carryInside(n, x, s.owner, s.inForm);
         }

@@ -367,7 +367,7 @@ public final class BladeImporter {
                 return r;
             }
         }
-        src = text.replace("\r\n", "\n");
+        src = withoutJruiAssets(text.replace("\r\n", "\n"));
         int[] content = content(src);
         String view = path.substring(0, path.length() - ".blade.php".length()).replace('/', '.');
         String title = title(src, content);
@@ -443,7 +443,7 @@ public final class BladeImporter {
      */
     @SuppressWarnings("unchecked")
     public List<Map<String, Object>> fragment(String code, boolean inForm) {
-        String text = code.replace("\r\n", "\n");
+        String text = withoutJruiAssets(code.replace("\r\n", "\n"));
         int[] content = {0, text.length()};
         orig = text;
         src = aireMarks(blank(text, content), content);
@@ -936,6 +936,136 @@ public final class BladeImporter {
         return b.toString().stripTrailing();
     }
 
+    private static final Pattern JRUI_ASSETS = Pattern.compile("\\n?[ \\t]*(@once\\s*)?<link[^>]*vendor/jrpilot/jrui\\.css[^>]*>"
+            + "\\s*<script[^>]*vendor/jrpilot/jrui\\.js[^>]*>\\s*</script>(\\s*@endonce)?[ \\t]*");
+
+    /** The jrui script and look the builder adds by itself (they are written again when a jrui part is used). */
+    static String withoutJruiAssets(String text) {
+        return JRUI_ASSETS.matcher(text).replaceAll("");
+    }
+
+    /** The first element under n (n included) that matches. */
+    private static Node first(Node n, java.util.function.Predicate<Node> test) {
+        if (!n.text() && test.test(n)) {
+            return n;
+        }
+        for (Node k : n.kids) {
+            if (!k.text()) {
+                Node f = first(k, test);
+                if (f != null) {
+                    return f;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasCls(Node n, String c) {
+        return (" " + n.cls() + " ").contains(" " + c + " ");
+    }
+
+    /**
+     * The parts the builder writes with jrui (sections, collapsible cards, stat, progress,
+     * image, calendar, file manager); null when n is none of them. What the code does not show (a stat's model,
+     * a calendar's columns) comes back from the part's design when its code is edited.
+     */
+    private List<Object> jruiPart(Node n, boolean inForm) {
+        String tag = n.tag;
+        String jr = n.attr("data-jrui");
+        if (tag.equals("details") && hasCls(n, "jrui-card")) {
+            String title = "";
+            List<Node> rest = new ArrayList<>();
+            for (Node k : n.kids) {
+                if (!k.text() && k.tag.equals("summary")) {
+                    title = clean(inner(k));
+                } else if (!k.text() && k.tag.equals("div") && (hasCls(k, "card-body") || k.cls().strip().equals("mt-4 space-y-4"))) {
+                    rest.addAll(k.kids);
+                } else {
+                    rest.add(k);
+                }
+            }
+            return List.of(Json.obj("type", "card", "title", title, "collapsible", true, "open", n.has("open"), "children",
+                    convert(rest, inForm, "")));
+        }
+        if ((jr.equals("accordion") || jr.equals("steps")) && tag.equals("div")) {
+            List<Object> tabs = new ArrayList<>();
+            for (Node sec : n.kids) {
+                if (sec.text() || !hasCls(sec, "jrui-section")) {
+                    continue;
+                }
+                Node t = first(sec, k -> hasCls(k, "jrui-section-title"));
+                Node body = first(sec, k -> hasCls(k, "jrui-section-body"));
+                tabs.add(Json.obj("type", "tab", "title", t == null ? "Section" : clean(inner(t)), "children",
+                        body == null ? new ArrayList<>() : convert(body.kids, inForm, "")));
+            }
+            return List.of(Json.obj("type", "tabs", "look", jr, "children", tabs));
+        }
+        if (jr.equals("calendar") && tag.equals("div")) {
+            return List.of(Json.obj("type", "calendar", "title", "", "monday", n.attr("data-jrui-start").equals("monday")));
+        }
+        if (jr.equals("files") && tag.equals("div")) {
+            Matcher m = Pattern.compile("\\.files['\"]\\s*,\\s*['\"]([A-Za-z0-9_]+)['\"]").matcher(n.attr("data-jrui-url"));
+            Map<String, Object> f = Json.obj("type", "files", "title", "", "folder", m.find() ? m.group(1) : "files",
+                    "upload", !n.attr("data-jrui-upload").equals("0"), "delete", !n.attr("data-jrui-delete").equals("0"),
+                    "accept", n.attr("data-jrui-accept").replace(".", ""));
+            if (n.attr("data-jrui-max").matches("\\d+")) {
+                f.put("max_kb", Integer.parseInt(n.attr("data-jrui-max")));
+            }
+            return List.of(f);
+        }
+        if ((tag.equals("div") || tag.equals("a")) && hasCls(n, "jrui-stat")) {
+            Map<String, Object> st = Json.obj("type", "stat");
+            Node label = first(n, k -> hasCls(k, "jrui-stat-label"));
+            Node value = first(n, k -> hasCls(k, "jrui-stat-value"));
+            Node icon = first(n, k -> hasCls(k, "jrui-stat-icon"));
+            Node note = first(n, k -> hasCls(k, "jrui-stat-note"));
+            st.put("label", label == null ? "Total" : clean(inner(label)));
+            String v = value == null ? "" : inner(value).strip();
+            if (!v.contains("{{")) {
+                st.put("value", clean(v));
+                st.put("model", "");
+            }
+            st.put("icon", icon == null ? "" : clean(inner(icon)));
+            st.put("note", note == null ? "" : clean(inner(note)));
+            String href = n.attr("href");
+            Matcher rm = Pattern.compile("^\\{\\{\\s*route\\(\\s*['\"]([\\w.\\-]+)['\"]\\s*\\)\\s*\\}\\}$").matcher(href);
+            Matcher um = Pattern.compile("^\\{\\{\\s*url\\(\\s*['\"]([^'\"]*)['\"]\\s*\\)\\s*\\}\\}$").matcher(href);
+            st.put("link", rm.matches() ? rm.group(1) : um.matches() ? um.group(1) : plain(href) ? href : "");
+            return List.of(st);
+        }
+        if (tag.equals("div") && hasCls(n, "jrui-progress")) {
+            Node bar = first(n, k -> k.attr("role").equals("progressbar"));
+            Node head = first(n, k -> hasCls(k, "jrui-progress-head"));
+            String label = "";
+            if (head != null) {
+                for (Node k : head.kids) {
+                    if (!k.text() && k.tag.equals("span")) {
+                        label = clean(inner(k));
+                        break;
+                    }
+                }
+            }
+            String v = bar == null ? "" : bar.attr("aria-valuenow");
+            Matcher sm = Pattern.compile("\\b(success|warning|danger)\\b").matcher(n.cls());
+            return List.of(Json.obj("type", "progress", "label", label, "value", v.matches("\\d+") ? Integer.parseInt(v) : 50,
+                    "style", sm.find() ? sm.group(1) : "primary"));
+        }
+        if (tag.equals("figure") && hasCls(n, "jrui-image")) {
+            Node img = first(n, k -> k.tag.equals("img"));
+            Node cap = first(n, k -> k.tag.equals("figcaption"));
+            if (img == null) {
+                return null;
+            }
+            String srcAttr = img.attr("src");
+            Matcher am = Pattern.compile("^\\{\\{\\s*asset\\(\\s*['\"]([^'\"]*)['\"]\\s*\\)\\s*\\}\\}$").matcher(srcAttr);
+            String w = img.attr("width");
+            return List.of(Json.obj("type", "image", "src", am.matches() ? am.group(1) : srcAttr, "alt", img.attr("alt"),
+                    "caption", cap == null ? "" : clean(inner(cap)), "width", w.matches("\\d+") ? Integer.parseInt(w) : 0,
+                    "rounded", hasCls(n, "rounded")));
+        }
+        return null;
+    }
+
     /** The parts of one node, or null to keep it as Blade code. */
     private List<Object> part(Node n, boolean inForm, String labelText) {
         if (n.text()) {
@@ -974,6 +1104,10 @@ public final class BladeImporter {
         }
         if (tabNavs.containsKey(n)) {
             return navTogether.contains(n) ? List.of() : List.of(Json.obj("type", "tabnav", "for", tabNavs.get(n)));
+        }
+        List<Object> jr = jruiPart(n, inForm);
+        if (jr != null) {
+            return jr;
         }
         switch (tag) {
             case "form": {
@@ -1400,8 +1534,22 @@ public final class BladeImporter {
         if (n.has("readonly")) {
             f.put("readonly", true);
         }
+        String jrui = n.attr("data-jrui");
+        if (Design.UI.containsKey(jrui)) {
+            f.put("ui", jrui);
+            for (String k : new String[] {"currency", "suffix", "mask"}) {
+                if (!n.attr("data-jrui-" + k).isEmpty()) {
+                    f.put(k, n.attr("data-jrui-" + k));
+                }
+            }
+        }
         if (!t.equals("radio") && !t.equals("checkboxes")) {
             keepAttrs(f, n, Aire.MODELED_ATTRS);
+            if (f.get("attrs") instanceof Map) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> ja = (Map<String, Object>) f.get("attrs");
+                ja.keySet().removeIf(k -> k.startsWith("data-jrui"));
+            }
             Object a = f.get("attrs");
             if (a instanceof Map) {
                 @SuppressWarnings("unchecked")

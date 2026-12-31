@@ -6,6 +6,26 @@
 
 # Changelog
 
+## 0.20.0 - 2026-12-30
+
+- **Visual Builder components**: new palette groups, drawn by the plugin's own small library (`jrui.js` and `jrui.css`, version 1.0.0). **Build page** copies the library into the app's `public/vendor/jrpilot/` when a page uses it, so there is no CDN and it works offline. It looks right with Tailwind, Bootstrap 5 (it takes the main color) or no CSS framework.
+  - **Smart fields**: rating stars, slider, money, tags, masked input, searchable dropdown and multi-select, password with strength meter, image upload with drop zone, Markdown editor, signature pad.
+    - **Ordinary fields underneath:** each is a field of its usual type, with **Shown as** in the Part tab. The form sends the same value, so saving, rules, columns and pages without JavaScript work as before.
+    - **Their own rules:** the controller checks a masked field's pattern, and a signature must be a PNG. A signature gets a long text column.
+    - **Show pages:** they draw stars, money, Markdown (any HTML typed in it is shown as text) and the signature picture.
+  - **Layout**: accordion, steps (a wizard: Next checks the step's fields first, the save button shows on the last step, and the step with a server error opens), collapsible section.
+  - **Data and display**:
+    - **Stat card:** the count, sum, average, smallest or largest of a model's column, worked out by the controller, or a fixed text.
+    - **Progress bar and image.**
+    - **Data table:** search, sorting, pages and CSV in the browser. A cell that starts like a spreadsheet formula is written as text.
+    - **Calendar:** a model's records by a date column, month by month, with links.
+    - **File manager:** list, upload, download and delete in `storage/app/jrfiles/<folder>`, which is not public. The page's controller fixes the folders, the kinds of file and the size. Names are cleaned, scripts are renamed, and no name reaches another folder. It works on Blade pages with a controller, and the review notes warn when the app has no login.
+  - **Livewire**: smart fields are wrapped in `wire:ignore`, so Livewire keeps them drawn while their error messages still update.
+  - **Reading pages back**: **Open a Blade view...** and **Edit code** read the components back, and the library's own tags are not kept as code.
+- **Tested**:
+  - **The library:** 59 browser checks of every component, including what the form sends, keyboard use, escaped text and unsafe links.
+  - **The builder and a real app:** 94 checks on a Laravel 12 app. They cover the palette and Part tab in the builder, then building a page with every component. On that page, saving went through all the smart fields to the database. The stat cards, table, calendar, accordion and steps showed the data. The file manager uploaded, downloaded, refused a script and deleted. The server refused a bad phone number, a fake signature, a name outside the folder and a delete without the CSRF token.
+
 ## 0.19.0 - 2026-12-30
 
 - **No migrations mode (SQL scripts instead of migrations)** (Tools → Laravel Tools → No Migrations Mode). For projects whose database is changed by hand with SQL. It adds `DB_NO_MIGRATIONS=true` to the project's `.env`, after you review it.

@@ -138,6 +138,7 @@ public final class CrudGenerator {
         String c;
         switch (f.type) {
             case "text": c = "$table->text(" + n + ")"; break;
+            case "longText": c = "$table->longText(" + n + ")"; break;
             case "integer": c = "$table->integer(" + n + ")"; break;
             case "bigInteger": c = "$table->bigInteger(" + n + ")"; break;
             case "decimal": c = "$table->decimal(" + n + ", 10, 2)"; break;

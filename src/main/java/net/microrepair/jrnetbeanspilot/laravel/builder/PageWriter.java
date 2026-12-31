@@ -218,6 +218,7 @@ public final class PageWriter {
             out.putAll(apiOut);
             apiOut.clear();
             includes.forEach(out::putIfAbsent);
+            jrui(d, out);
             return out;
         }
         if (kind.equals("module")) {
@@ -247,7 +248,24 @@ public final class PageWriter {
         }
         out.putAll(apiOut);
         includes.forEach(out::putIfAbsent);
+        jrui(d, out);
         return out;
+    }
+
+    /** The jrui script and look, copied into the app when a part uses them. */
+    private static void jrui(Map<String, Object> d, Map<String, Output> out) {
+        if (!BladeWriter.needsJrui(d)) {
+            return;
+        }
+        try {
+            out.put("public/vendor/jrpilot/jrui.js", new Output(BuilderServer.resource("jrui.js"), "The builder's "
+                    + "components (jrui " + BladeWriter.JRUI_VERSION + "): stars, sliders, searchable lists, steps, calendar, "
+                    + "file manager..."));
+            out.put("public/vendor/jrpilot/jrui.css", new Output(BuilderServer.resource("jrui.css"), "The look of the "
+                    + "builder's components (jrui " + BladeWriter.JRUI_VERSION + ")"));
+        } catch (java.io.IOException e) {
+            // the plugin's own files: always there
+        }
     }
 
     private static boolean saves(Map<String, Object> d) {
@@ -324,6 +342,16 @@ public final class PageWriter {
         }
         if (livewire(d)) {
             r.notes.addAll(new LivewireWriter(p, "").notes(d));
+        }
+        if (!Design.fileManagers(d).isEmpty()) {
+            r.notes.add("The file manager keeps its files in storage/app/jrfiles (" + (p.auth ? "only logged-in users reach "
+                    + "them" : "the app has no login: ANYONE who opens the page can upload, download and delete them. Add a "
+                    + "login or Routes & Access before it goes on a server") + "). Large uploads also need PHP's "
+                    + "upload_max_filesize and post_max_size.");
+        }
+        if (BladeWriter.needsJrui(d)) {
+            r.notes.add("The page uses the builder's components: public/vendor/jrpilot/jrui.js and jrui.css are copied into "
+                    + "the app (no CDN, they work offline).");
         }
         if (!onlyView(d)) {
             for (String model : usedModels(d)) {
@@ -449,7 +477,88 @@ public final class PageWriter {
         if (modal && forms.isEmpty()) {
             m.append("    public function store(Request $request): RedirectResponse\n    {\n        return back();\n    }\n");
         }
+        if (!modal) {
+            m.append(fileMethods(d, uses));
+        }
         return header(d, uses) + m + "}\n";
+    }
+
+    /** Words that must not end an uploaded file's name (they could run on a server set up for them). */
+    private static final String RISKY = "'php', 'phtml', 'phar', 'php3', 'php4', 'php5', 'php7', 'phps', 'pht', 'cgi', 'pl', "
+            + "'asp', 'aspx', 'jsp', 'sh', 'bat', 'cmd', 'exe', 'com', 'js', 'html', 'htm', 'shtml', 'svg', 'xhtml', 'htaccess'";
+
+    /**
+     * The file managers of a page: list, upload, download and delete in storage/app/jrfiles/FOLDER on the
+     * local disk (not public: files are sent only through these methods). Folders and their rules are fixed here.
+     */
+    static String fileMethods(Map<String, Object> d, Set<String> uses) {
+        List<Map<String, Object>> fms = Design.fileManagers(d);
+        if (fms.isEmpty()) {
+            return "";
+        }
+        uses.add("Illuminate\\Http\\JsonResponse");
+        uses.add("Illuminate\\Support\\Facades\\Storage");
+        uses.add("Symfony\\Component\\HttpFoundation\\StreamedResponse");
+        StringBuilder f = new StringBuilder();
+        for (Map<String, Object> fm : fms) {
+            StringBuilder types = new StringBuilder();
+            for (String e : Json.str(fm, "accept", "").isEmpty() ? new String[0] : Json.str(fm, "accept", "").split(",")) {
+                types.append(types.length() == 0 ? "" : ", ").append("'").append(e).append("'");
+            }
+            f.append("        '").append(Json.str(fm, "folder", "files")).append("' => ['upload' => ")
+                    .append(Json.bool(fm, "upload", true)).append(", 'delete' => ").append(Json.bool(fm, "delete", true))
+                    .append(", 'types' => [").append(types).append("], 'max_kb' => ").append(Json.num(fm, "max_kb", 10240))
+                    .append("],\n");
+        }
+        return "\n    /**\n     * The folders of the page's file managers, in storage/app/jrfiles (not public), and what each allows.\n"
+                + "     */\n    private const FILE_FOLDERS = [\n" + f + "    ];\n"
+                + "\n    /**\n     * The files of a folder.\n     */\n    public function files(string $folder): JsonResponse\n    {\n"
+                + "        $dir = $this->fileFolder($folder);\n        $disk = Storage::disk('local');\n"
+                + "        $files = collect($disk->files($dir))\n            ->map(fn ($path) => [\n"
+                + "                'name' => basename($path),\n                'size' => $disk->size($path),\n"
+                + "                'modified' => $disk->lastModified($path),\n            ])\n"
+                + "            ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)\n            ->values();\n\n"
+                + "        return response()->json(['files' => $files]);\n    }\n"
+                + "\n    /**\n     * Save uploaded files in a folder (a name already there gets -2, -3...).\n     */\n"
+                + "    public function uploadFiles(Request $request, string $folder): JsonResponse\n    {\n"
+                + "        $dir = $this->fileFolder($folder);\n        $rules = self::FILE_FOLDERS[$folder];\n"
+                + "        abort_unless($rules['upload'], 403);\n        $request->validate([\n"
+                + "            'files' => ['required', 'array', 'max:20'],\n"
+                + "            'files.*' => array_merge(['file', 'max:' . $rules['max_kb']], $rules['types'] ? ['mimes:' . "
+                + "implode(',', $rules['types'])] : []),\n        ]);\n        $disk = Storage::disk('local');\n"
+                + "        $saved = [];\n        foreach ($request->file('files') as $file) {\n"
+                + "            $name = $this->fileName($file->getClientOriginalName());\n"
+                + "            $base = pathinfo($name, PATHINFO_FILENAME);\n"
+                + "            $ext = pathinfo($name, PATHINFO_EXTENSION);\n"
+                + "            for ($k = 2; $disk->exists($dir . '/' . $name); $k++) {\n"
+                + "                $name = $base . '-' . $k . ($ext !== '' ? '.' . $ext : '');\n            }\n"
+                + "            $file->storeAs($dir, $name, 'local');\n            $saved[] = $name;\n        }\n\n"
+                + "        return response()->json(['saved' => $saved]);\n    }\n"
+                + "\n    /**\n     * Send a file of a folder.\n     */\n"
+                + "    public function downloadFile(Request $request, string $folder): StreamedResponse\n    {\n"
+                + "        return Storage::disk('local')->download($this->filePath($folder, (string) $request->query('name')));\n"
+                + "    }\n"
+                + "\n    /**\n     * Delete a file of a folder.\n     */\n"
+                + "    public function deleteFile(Request $request, string $folder): JsonResponse\n    {\n"
+                + "        $path = $this->filePath($folder, (string) $request->query('name'));\n"
+                + "        abort_unless(self::FILE_FOLDERS[$folder]['delete'], 403);\n"
+                + "        Storage::disk('local')->delete($path);\n\n"
+                + "        return response()->json(['deleted' => basename($path)]);\n    }\n"
+                + "\n    private function fileFolder(string $folder): string\n    {\n"
+                + "        abort_unless(isset(self::FILE_FOLDERS[$folder]), 404);\n\n        return 'jrfiles/' . $folder;\n    }\n"
+                + "\n    /** A file that is in the folder: the name cannot reach another folder. */\n"
+                + "    private function filePath(string $folder, string $name): string\n    {\n"
+                + "        $name = basename(str_replace('\\\\', '/', $name));\n"
+                + "        abort_if($name === '' || str_starts_with($name, '.'), 404);\n"
+                + "        $path = $this->fileFolder($folder) . '/' . $name;\n"
+                + "        abort_unless(Storage::disk('local')->exists($path), 404);\n\n        return $path;\n    }\n"
+                + "\n    /** A safe name for an uploaded file: letters, digits and . _ - and spaces. */\n"
+                + "    private function fileName(string $original): string\n    {\n"
+                + "        $name = preg_replace('/[^A-Za-z0-9._ -]+/', '_', basename(str_replace('\\\\', '/', $original)));\n"
+                + "        $name = trim(preg_replace('/\\s+/', ' ', $name), ' .');\n"
+                + "        if (in_array(strtolower(pathinfo($name, PATHINFO_EXTENSION)), [" + RISKY + "], true)) {\n"
+                + "            $name .= '.txt';\n        }\n\n"
+                + "        return $name === '' ? 'file' : mb_substr($name, -150);\n    }\n";
     }
 
     /** A module's resource controller. */
@@ -670,6 +779,22 @@ public final class PageWriter {
             case "color": r.add("'string'"); r.add("'max:7'"); break;
             default: r.add("'string'"); r.add("'max:" + max(f, 255) + "'");
         }
+        switch (Json.str(f, "ui", "")) {
+            case "mask":
+                r.add("'regex:/^" + maskRegex(Json.str(f, "mask", "")) + "$/'");
+                break;
+            case "signature":
+                r.removeIf(x -> x.startsWith("'max:"));
+                r.add("'max:500000'");
+                r.add("'starts_with:data:image/png;base64'");
+                break;
+            case "markdown":
+                if (r.stream().noneMatch(x -> x.startsWith("'max:"))) {
+                    r.add("'max:65000'");
+                }
+                break;
+            default:
+        }
         for (String x : Json.str(f, "rules", "").split("\\|")) {
             String y = x.strip();
             if (!y.isEmpty() && y.matches("[A-Za-z_]+(:[^']*)?") && !r.contains("'" + y + "'")) {
@@ -682,6 +807,25 @@ public final class PageWriter {
             out.add(new String[] {name + ".*", each});
         }
         return out;
+    }
+
+    /** The PHP regex (in a single-quoted string) of a mask: 9 = a digit, A = a letter, * = either. */
+    static String maskRegex(String mask) {
+        StringBuilder b = new StringBuilder();
+        for (char c : mask.toCharArray()) {
+            switch (c) {
+                case '9': b.append("\\\\d"); break;
+                case 'A': b.append("[A-Za-z]"); break;
+                case '*': b.append("[A-Za-z0-9]"); break;
+                default:
+                    if ("\\.+()/-#: ".indexOf(c) >= 0 && c != ' ') {
+                        b.append("\\\\").append(c);
+                    } else {
+                        b.append(c);
+                    }
+            }
+        }
+        return b.toString();
     }
 
     private static int max(Map<String, Object> f, int def) {
@@ -740,6 +884,9 @@ public final class PageWriter {
                 }
                 break;
             default: c.type = "string";
+        }
+        if (Json.str(f, "ui", "").equals("signature")) {
+            c.type = "longText"; // a drawn signature (a PNG as text) is larger than a text column
         }
         c.required = Json.bool(f, "required", false) && !t.equals("checkbox") && !t.equals("toggle")
                 && !t.equals(Design.REPEATER);
@@ -928,6 +1075,20 @@ public final class PageWriter {
                     lines.append("Route::post('").append(url).append(h.equals("store") ? "" : "/" + h).append("', [")
                             .append(ctl).append("::class, '").append(h).append("'])").append(mw).append("->name('")
                             .append(name).append(".").append(h).append("');\n");
+                }
+                List<String> folders = new ArrayList<>();
+                for (Map<String, Object> fm : Design.fileManagers(d)) {
+                    folders.add(Json.str(fm, "folder", "files"));
+                }
+                if (!folders.isEmpty()) {
+                    String where = "->where('folder', '" + String.join("|", folders) + "')";
+                    String[][] fr = {{"get", "", "files", ""}, {"post", "", "uploadFiles", ".upload"},
+                        {"get", "/download", "downloadFile", ".download"}, {"delete", "", "deleteFile", ".delete"}};
+                    for (String[] x : fr) {
+                        lines.append("Route::").append(x[0]).append("('").append(url).append("/files/{folder}").append(x[1])
+                                .append("', [").append(ctl).append("::class, '").append(x[2]).append("'])").append(where)
+                                .append(mw).append("->name('").append(name).append(".files").append(x[3]).append("');\n");
+                    }
                 }
         }
         return lines.toString();
