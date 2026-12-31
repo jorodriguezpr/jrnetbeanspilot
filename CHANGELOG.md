@@ -6,6 +6,21 @@
 
 # Changelog
 
+## 0.29.0 - 2026-12-31
+
+- **Maps** (jrui 1.5.0, the plugin's own map: no outside map library), in a new **Maps** group of the palette:
+  - **Map part:** places as pins with popups, typed or read from a model (latitude, longitude, title, text and color columns, and a route for the popup's link). Drag, wheel, double click, pinch, keys, + and -, Show all and full screen. Places close together are grouped in a circle, and there are options for a line through the places (a route), a list beside the map, a search box, the center, zoom and height.
+  - **Dragging a pin saves it** (with a model and Changes are saved on): only the latitude and longitude columns, checked as numbers in range (`JrWidget` 1.4.0, option `numbers`).
+  - **Location picker field** (**Shows as > Location on a map**): click or drag the pin; **My location**; optional address search (sent only when the user presses Find). It holds `latitude, longitude`, or the latitude with the longitude in a second field. The controller checks the value, and the pin follows a data source's navigator.
+  - **Map tiles:** OpenStreetMap (with its credit on every map), OpenTopoMap, or your own tile server's address and credit.
+  - **On the canvas:** maps and location fields are drawn as you design (the builder page now allows https images, for the tiles).
+- **Fixed:** when the browser stopped a form because a field shown as a jrui component was empty, the focus went to the hidden input; it now goes to the component.
+- **Fixed:** the components drawn on the builder's canvas acted as on a live page (the builder page's security rules blocked the line that tells them they are a preview). They are now still previews there: a click selects the part.
+- **README:** pictures of a store map, the map on the canvas, and a location picker.
+- **Tested:**
+  - **Unit tests:** 3 new tests, 276 in all.
+  - **End to end:** 58 checks on a Laravel 12 app (and all earlier suites again: 51, 45, 94, 32, 19, 18, 12, 12). OpenStreetMap tiles load; all the stores show; list, popup, zoom by button, wheel and keys, panning, search; a dragged pin is saved, and the route refuses a latitude out of range or another column. On the location form: click and drag set the value, the second field gets the longitude, required and wrong values are refused, and the navigator moves the pin.
+
 ## 0.28.0 - 2026-12-31
 
 - **Page themes** (`jrtheme.css` 1.0.0): **Modern** (the default for new pages), **Soft**, **Corporate**, **Dark**, **Minimal**, or **None** (the app's own look), in **Page > Theme**.

@@ -10,8 +10,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
 /**
- * jrbuilder 1.3.0 - the widgets of the Visual Builder (JR NetBeans Pilot): a tree list, cards, a pivot grid, a
- * scheduler, a Gantt chart, a chat, lists, trees, tiles and galleries. rows() reads a model's records for a widget;
+ * jrbuilder 1.4.0 - the widgets of the Visual Builder (JR NetBeans Pilot): a tree list, cards, a pivot grid, a
+ * scheduler, a Gantt chart, a chat, lists, trees, tiles, galleries and maps. rows() reads a model's records for a widget;
  * save() keeps what the user changed in it, only in the columns the page allows. Made by the plugin: building a page
  * again writes this file again, so put your code in the page's controller (its keep blocks).
  */
@@ -44,7 +44,8 @@ class JrWidget
      * records, for a chat). Only the columns in $columns change; dates are checked as dates.
      *
      * @param  array<int, string>  $columns  the columns the widget may change
-     * @param  array<string, mixed>  $options  create, update, delete (allowed actions), dates, parent, author, user, columns (shown)
+     * @param  array<string, mixed>  $options  create, update, delete (allowed actions), dates, numbers (column => [low, high]),
+     *                                        parent, author, user, columns (shown)
      */
     public static function save(Request $request, Builder $query, array $columns, array $options = []): JsonResponse
     {
@@ -66,7 +67,12 @@ class JrWidget
         $values = array_intersect_key((array) $request->input('values', []), array_flip($allowed));
         $rules = [];
         foreach (array_keys($values) as $c) {
-            $rules[$c] = in_array($c, $options['dates'] ?? [], true) ? ['nullable', 'date'] : ['nullable', 'max:65535'];
+            if (isset($options['numbers'][$c])) {
+                [$lo, $hi] = $options['numbers'][$c];
+                $rules[$c] = ['nullable', 'numeric', 'between:'.$lo.','.$hi];
+            } else {
+                $rules[$c] = in_array($c, $options['dates'] ?? [], true) ? ['nullable', 'date'] : ['nullable', 'max:65535'];
+            }
         }
         if ($action === 'create' && ! empty($options['author']) && isset($values[$options['text'] ?? ''])) {
             $rules[$options['text']][] = 'required';

@@ -25,10 +25,10 @@
     var UI_FOR = {rating: ['number'], slider: ['number'], money: ['number'], tags: ['text'], mask: ['text', 'tel'],
         search: ['select', 'multiselect'], strength: ['password'], dropzone: ['file'], markdown: ['textarea', 'notes'],
         signature: ['textarea'], wysiwyg: ['textarea', 'notes'], daterange: ['text'], range: ['text'], autocomplete: ['text'],
-        speech: ['text', 'textarea', 'notes'], dropdownbox: ['select', 'multiselect']};
+        speech: ['text', 'textarea', 'notes'], dropdownbox: ['select', 'multiselect'], location: ['text', 'number']};
     var UI_NAMES = {wysiwyg: 'HTML editor (bold, lists, links)', daterange: 'Date range (from - to)', range: 'Range slider (two '
         + 'values)', autocomplete: 'Autocomplete (suggestions)', speech: 'Speech to text (microphone)', dropdownbox: 'Drop-down box '
-        + '(search and check)',rating: 'Rating stars', slider: 'Slider', money: 'Money', tags: 'Tags', mask: 'Masked input',
+        + '(search and check)', location: 'Location on a map (click to pick)', rating: 'Rating stars', slider: 'Slider', money: 'Money', tags: 'Tags', mask: 'Masked input',
         search: 'Searchable list', strength: 'Password with strength meter', dropzone: 'Drop zone with previews',
         markdown: 'Markdown editor', signature: 'Signature pad'};
     var DISPLAY = ['stat', 'progress', 'image', 'calendar', 'files'];
@@ -159,6 +159,11 @@
         var w = WIDGETS[type];
         PARTS['w_' + type] = {g: w.group, t: w.title, ic: w.icon, make: function () { return widgetMake(w); }};
     });
+    /** 0.29.0: a field whose place is picked on a map. */
+    PARTS.location = {g: 'maps', t: 'Location picker', ic: '\ud83d\udccd', make: function () {
+        return {type: 'text', label: 'Location', name: 'location', ui: 'location', zoom: '15', height: '280', locate: true,
+            help: 'Click the map (or drag the pin) to pick the place.'};
+    }};
 
     /** A new widget: the defaults of its properties, its sample rows, and parts inside a container. */
     function widgetMake(w) {
@@ -1213,6 +1218,8 @@
             case 'speech':
                 return label(n) + '<div class="pv-password"><input type="text" value="' + esc(v) + '" placeholder="Speak or type">'
                     + '<span>\ud83c\udfa4</span></div>' + help(n);
+            case 'location':
+                return label(n) + '<div class="pv-mapfield" data-id="' + esc(n.id) + '"></div>' + help(n);
             case 'dropdownbox':
                 return label(n) + '<div class="pv-search"><span>' + esc(n.placeholder || 'Choose...') + '</span><span class="find">'
                     + '\u2610 \u25be</span></div>' + help(n);
@@ -1335,6 +1342,23 @@
         if (!window.JrUI || !JrUI.init) {
             return;
         }
+        // 0.29.0: a location field shows its map (with its pin when it has a default place)
+        document.querySelectorAll('.canvas .pv-mapfield').forEach(function (holder) {
+            var info = find(holder.getAttribute('data-id'));
+            if (!info || !JrUI.map) {
+                return;
+            }
+            var n = info.node;
+            var view = JrUI.map(holder, {height: Math.min(600, parseInt(n.height, 10) || 280), tiles: n.tiles || 'osm',
+                tileUrl: n.tile_url || '', attribution: n.attribution || '', still: true});
+            var at = JrUI.latLng(n['default'] || '') || JrUI.latLng(n.center || '');
+            if (at) {
+                view.setMarkers(JrUI.latLng(n['default'] || '') ? [{lat: at.lat, lng: at.lng}] : []);
+                view.setView(at.lat, at.lng, JrUI.latLng(n['default'] || '') ? parseInt(n.zoom, 10) || 15 : 10);
+            } else {
+                view.setView(20, 0, 2);
+            }
+        });
         document.querySelectorAll('.canvas .pv-widget').forEach(function (holder) {
             var info = find(holder.getAttribute('data-id'));
             if (!info) {
@@ -2307,6 +2331,24 @@
             } else if (u === 'wysiwyg') {
                 prop(box, 'height', 'Height (px)', 'text', n, {note: 'The value is HTML: show it with {!! clean(...) !!} only '
                     + 'after cleaning it (it comes from the user).'});
+            } else if (u === 'location') {
+                prop(box, 'pair', 'Longitude goes to the field', 'text', n, {note: 'Empty: this field holds "latitude, longitude". '
+                    + 'With a name (for example longitude): this field holds the latitude and that field the longitude (add it, '
+                    + 'as a hidden or number field).'});
+                prop(box, 'center', 'Center when empty (latitude, longitude)', 'text', n, {note: 'For example 18.4655, -66.1057. '
+                    + 'Empty: the world.'});
+                prop(box, 'zoom', 'Zoom on the place', 'select', n, {choices: [['10', '10 (a region)'], ['12', '12 (a city)'],
+                    ['15', '15 (streets)'], ['17', '17 (buildings)'], ['18', '18']]});
+                prop(box, 'height', 'Height (px)', 'text', n);
+                prop(box, 'search', 'Address search', 'check', n, {note: 'Uses OpenStreetMap\'s search (Nominatim), only when the '
+                    + 'user presses Find: fine for light use.'});
+                prop(box, 'locate', '"My location" button', 'check', n);
+                prop(box, 'tiles', 'Map tiles', 'select', n, {choices: [['osm', 'OpenStreetMap'], ['topo', 'OpenTopoMap'],
+                    ['custom', 'Other tiles (an address)']]});
+                if (n.tiles === 'custom') {
+                    prop(box, 'tile_url', 'Tiles address', 'text', n, {note: 'With {z}, {x} and {y}.'});
+                    prop(box, 'attribution', 'Credit shown', 'text', n);
+                }
             } else if (u === 'daterange') {
                 var dr = document.createElement('p');
                 dr.className = 'muted';

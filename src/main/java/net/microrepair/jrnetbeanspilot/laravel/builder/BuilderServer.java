@@ -260,7 +260,7 @@ public final class BuilderServer {
         ex.getResponseHeaders().set("Cache-Control", "no-store");
         ex.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
         ex.getResponseHeaders().set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; "
-                + "img-src 'self' data:; frame-src http: https:; frame-ancestors 'none'");
+                + "img-src 'self' data: https:; frame-src http: https:; frame-ancestors 'none'");
         ex.sendResponseHeaders(status, b.length);
         try (OutputStream o = ex.getResponseBody()) {
             o.write(b);

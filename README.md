@@ -38,6 +38,10 @@ Design Laravel pages by drag and drop, as in a desktop RAD tool. Drop fields and
 
 ![Team planning: scheduler, Gantt chart, chat, pivot grid, tree list and a data grid](docs/screenshots/page-planning.png)
 
+**Maps** with your records as pins, and a location picker for forms:
+
+![A store map: list, pins, popup and a delivery route](docs/screenshots/page-maps.png)
+
 ## Requirements
 
 - Windows 10 or 11.
@@ -571,6 +575,29 @@ The **Charts and gauges** group adds one **Chart** part, whose **Kind** is one o
 - **Where they work:** typed charts work on any page. Charts from a model need the page's controller (not a modal, or a page read as only its view).
 
 The builder is also more compact: smaller palette icons (three to a row), and smaller labels, fields and options in the top bar and the Inspector.
+
+## Maps
+
+![A store map from a model: a list beside the map, a popup, and a delivery route](docs/screenshots/page-maps.png)
+
+The **Maps** group adds a **Map** part and a **Location picker** field. The plugin's own library draws the maps, with no outside map library. The map pictures (tiles) come from [OpenStreetMap](https://www.openstreetmap.org/copyright), and every map shows its credit.
+
+- **Map**: places as pins, with a popup for each (title, more text and an **Open** link).
+  - **Places typed here:** one a line, `latitude, longitude | title | more text | link | color`.
+  - **Places from a model:** pick the model and its latitude, longitude, title, text and color columns. The page's controller reads the records, and the popup's link can open a route with the record (for example `stores.show`).
+  - **Moving around:** drag, mouse wheel, double click, pinch on phones, the + and - buttons, arrow keys, **Show all** and full screen.
+  - **Options:** places close together grouped in a circle with how many, a line through the places in their order (a route), a list of the places beside the map (under it on phones), a search box, the center and zoom, and the height.
+  - **Changes are saved:** with a model, dragging a pin saves its new latitude and longitude through the page's own route. Only those two columns can change, and only with numbers in range.
+![The map on the builder's canvas, with its settings in the Inspector](docs/screenshots/canvas-maps.png)
+
+- **Location picker**: a field whose place is picked on a map (in **Properties**, **Shows as > Location on a map**).
+  - **Picking the place:** click the map or drag the pin. **My location** uses the device's location; **Address search** is optional and asks OpenStreetMap's search only when the user presses **Find**.
+  - **One column or two:** a text field holds `latitude, longitude`. To keep two columns, set **Longitude goes to the field** to the other field's name: this field then holds the latitude.
+  - **Checked by the controller:** a valid `latitude, longitude`, or a latitude between -90 and 90.
+  - **Works with data sources:** the pin follows the navigator from record to record.
+![A form with a location picker: address search, My location, and the pin](docs/screenshots/page-location.png)
+
+- **Other map tiles:** OpenStreetMap's tiles are free for light use. For a busy site, choose **Other tiles** and give your own tile server's address (with `{z}`, `{x}` and `{y}`) and its credit, or pick **OpenTopoMap** for hills and heights.
 
 ## Page themes
 

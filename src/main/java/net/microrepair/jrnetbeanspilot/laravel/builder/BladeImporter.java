@@ -1864,10 +1864,15 @@ public final class BladeImporter {
         String jrui = n.attr("data-jrui");
         if (Design.UI.containsKey(jrui)) {
             f.put("ui", jrui);
-            for (String k : new String[] {"currency", "suffix", "mask"}) {
-                if (!n.attr("data-jrui-" + k).isEmpty()) {
-                    f.put(k, n.attr("data-jrui-" + k));
+            for (String k : new String[] {"currency", "suffix", "mask", "pair", "zoom", "height", "center", "tiles", "tile_url",
+                "attribution"}) {
+                if (!n.attr("data-jrui-" + k.replace('_', '-')).isEmpty()) {
+                    f.put(k, n.attr("data-jrui-" + k.replace('_', '-')));
                 }
+            }
+            if (jrui.equals("location")) {
+                f.put("search", n.attr("data-jrui-search").equals("1"));
+                f.put("locate", !n.attr("data-jrui-search").isEmpty() ? n.attr("data-jrui-locate").equals("1") : true);
             }
         }
         if (!t.equals("radio") && !t.equals("checkboxes")) {

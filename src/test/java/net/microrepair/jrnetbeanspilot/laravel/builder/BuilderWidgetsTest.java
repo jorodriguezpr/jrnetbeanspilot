@@ -103,7 +103,7 @@ class BuilderWidgetsTest {
         // the builder's description
         String js = Widgets.script();
         assertTrue(js.startsWith("window.JR_WIDGETS = [") && js.contains("\"type\":\"scheduler\"") && js.contains("\"container\":true"));
-        assertEquals(28, Widgets.ALL.size());
+        assertEquals(29, Widgets.ALL.size());
     }
 
     @Test

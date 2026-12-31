@@ -384,6 +384,31 @@ final class Widgets {
         rz.help = "The user drags its corner to change its size.";
         add(m, rz, num("width", "Width (px, 0 = full)", 0, 0, 3000), num("height", "Height (px)", 200, 40, 3000),
                 choice("handles", "Changes", ch("both", "Width and height", "vertical", "Height", "horizontal", "Width")));
+        // ------------------------------------------------ 0.29.0 maps
+        Spec mp = new Spec("map", "maps", "Map", "\ud83d\uddfa", "0.29.0");
+        mp.rows = true;
+        mp.model = true;
+        mp.edit = true;
+        mp.linesTitle = "Places (one a line: latitude, longitude | title | more text | link | color)";
+        mp.help = "Map tiles from OpenStreetMap (free for light use; a busy site uses its own tile server: choose Other tiles).";
+        add(m, mp, text("title", "Title", ""), column("lat", "Latitude column", "latitude"), column("lng", "Longitude column",
+                "longitude"), column("ctitle", "Title column", "name"), column("csub", "More text column (optional)", ""),
+                column("color", "Color column (optional)", "", "A color such as #e11d48 or red; empty: the theme's color."),
+                route("link", "The popup opens (route name)", "Gets the record, for example stores.show. Empty: no link.").model(),
+                text("center", "Center (latitude, longitude)", "", "For example 18.4655, -66.1057. Used when there are no places "
+                        + "or Fit is off."), num("zoom", "Zoom (1 = the world, 18 = a street)", 12, 1, 19),
+                bool("fit", "Shows all the places when it opens", true), num("height", "Height (px)", 420, 160, 2000),
+                bool("cluster", "Groups places close together (a circle with how many)", true),
+                bool("line", "A line through the places, in their order (a route)", false),
+                bool("list", "A list of the places beside the map", false), bool("search", "Search box", false),
+                bool("wheel", "The mouse wheel zooms", true), choice("tiles", "Map tiles", ch("osm", "OpenStreetMap", "topo",
+                "OpenTopoMap (hills and heights)", "custom", "Other tiles (an address)")),
+                text("tile_url", "Tiles address (Other tiles)", "", "With {z}, {x} and {y}, for example "
+                        + "https://tiles.example.com/{z}/{x}/{y}.png"), text("attribution", "Credit shown (Other tiles)", "",
+                        "The map data's credit the tile provider asks for."));
+        mp.make.putAll(Json.obj("lines", "18.4655, -66.1057 | Old San Juan | The old city and its forts\n18.2011, -67.1397 | "
+                + "Mayaguez | West coast\n18.0111, -66.6141 | Ponce | South coast\n18.3358, -65.6536 | El Yunque | Rain forest",
+                "list", true));
         ALL = Collections.unmodifiableMap(m);
         Set<String> c = new LinkedHashSet<>();
         m.values().stream().filter(s -> s.container).forEach(s -> c.add(s.type));
@@ -451,6 +476,41 @@ final class Widgets {
         if (s.rows && (!s.model || Json.str(n, "model", "").isEmpty())) {
             n.put("data", "fixed");
         }
+        if (s.type.equals("map")) {
+            n.put("center", center(Json.str(n, "center", "")));
+            n.put("tile_url", tileUrl(Json.str(n, "tile_url", "")));
+            if (Json.str(n, "tiles", "").equals("custom") && Json.str(n, "tile_url", "").isEmpty()) {
+                n.put("tiles", "osm");
+            }
+            n.put("attribution", Json.str(n, "attribution", "").replaceAll("[<>{}@]", ""));
+        }
+    }
+
+    /** "18.46, -66.10" with both numbers in range (as written, rounded to 6 places), or "". */
+    static String center(String raw) {
+        java.util.regex.Matcher mt = java.util.regex.Pattern.compile("\\s*(-?\\d+(?:\\.\\d+)?)\\s*[,;\\s]\\s*(-?\\d+(?:\\.\\d+)?)\\s*")
+                .matcher(raw == null ? "" : raw);
+        if (!mt.matches()) {
+            return "";
+        }
+        double lat = Double.parseDouble(mt.group(1));
+        double lng = Double.parseDouble(mt.group(2));
+        if (Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+            return "";
+        }
+        return round6(lat) + ", " + round6(lng);
+    }
+
+    private static String round6(double v) {
+        String s = java.math.BigDecimal.valueOf(Math.round(v * 1e6) / 1e6).stripTrailingZeros().toPlainString();
+        return s.equals("-0") ? "0" : s;
+    }
+
+    /** A tiles address: https (or a path on the site) with {z}, {x} and {y}; anything else is "". */
+    static String tileUrl(String raw) {
+        String u = raw == null ? "" : raw.strip();
+        return (u.matches("(https?:)?//[^\\s\"'<>]+") || u.matches("/[^\\s\"'<>]*")) && u.contains("{z}") && u.contains("{x}")
+                && u.contains("{y}") ? u : "";
     }
 
     /** True when the rows come from a model (read by the page's controller). */
@@ -509,7 +569,8 @@ final class Widgets {
         String t = Design.type(n);
         for (String k : t.equals("scheduler") ? new String[] {"ctitle", "start", "end"} : t.equals("gantt")
                 ? new String[] {"ctitle", "start", "end", "progress"} : t.equals("list") ? new String[] {"ctitle", "csub",
-                "position"} : t.equals("chat") ? new String[] {"text", "author", "user"} : new String[0]) {
+                "position"} : t.equals("chat") ? new String[] {"text", "author", "user"} : t.equals("map")
+                ? new String[] {"lat", "lng"} : new String[0]) {
             String c = Json.str(n, k, "");
             if (!c.isEmpty()) {
                 out.add(c);

@@ -591,6 +591,10 @@ public final class PageWriter {
                 if (!Widgets.dates(n).isEmpty()) {
                     opts.append(", 'dates' => ").append(list(Widgets.dates(n)));
                 }
+                if (t.equals("map")) {
+                    opts.append(", 'numbers' => ['").append(Json.str(n, "lat", "")).append("' => [-90, 90], '")
+                            .append(Json.str(n, "lng", "")).append("' => [-180, 180]]");
+                }
                 if (t.equals("treelist") && !Json.str(n, "parent", "").isEmpty()) {
                     opts.append(", 'parent' => '").append(Json.str(n, "parent", "")).append("'");
                 }
@@ -1098,6 +1102,17 @@ public final class PageWriter {
                 r.removeIf(x -> x.startsWith("'max:"));
                 r.add("'max:500000'");
                 r.add("'starts_with:data:image/png;base64'");
+                break;
+            case "location":
+                if (Json.str(f, "pair", "").isEmpty()) {
+                    r.add("'regex:/^-?\\d{1,2}(\\.\\d+)?,\\s*-?\\d{1,3}(\\.\\d+)?$/'");
+                } else {
+                    r.removeIf(x -> x.startsWith("'max:") || x.startsWith("'min:") || x.equals("'string'") || x.equals("'integer'"));
+                    if (!r.contains("'numeric'")) {
+                        r.add("'numeric'");
+                    }
+                    r.add("'between:-90,90'");
+                }
                 break;
             case "markdown":
                 if (r.stream().noneMatch(x -> x.startsWith("'max:"))) {

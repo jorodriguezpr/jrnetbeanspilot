@@ -116,7 +116,9 @@ public final class Design {
             // 0.26.0
             Map.entry("wysiwyg", Set.of("textarea", "notes")), Map.entry("daterange", Set.of("text")),
             Map.entry("range", Set.of("text")), Map.entry("autocomplete", Set.of("text")),
-            Map.entry("speech", Set.of("text", "textarea", "notes")), Map.entry("dropdownbox", Set.of("select", "multiselect")));
+            Map.entry("speech", Set.of("text", "textarea", "notes")), Map.entry("dropdownbox", Set.of("select", "multiselect")),
+            // 0.29.0: a place picked on a map ("lat, lng" here, or the latitude here and the longitude in the pair field)
+            Map.entry("location", Set.of("text", "number")));
     /** The looks of a tabs part: tabs, an accordion, or steps with Next and Back. */
     public static final Set<String> LOOKS = Set.of("tabs", "accordion", "steps");
     /** What a stat card shows of its model. */
@@ -742,6 +744,34 @@ public final class Design {
                 n.remove("maxlength");
                 n.remove("placeholder");
                 break;
+            case "location": {
+                String pair = slug(Json.str(n, "pair", ""), "_");
+                if (pair.equals(Json.str(n, "name", ""))) {
+                    pair = "";
+                }
+                if (t.equals("number") && pair.isEmpty()) {
+                    warn.add("'" + Json.str(n, "name", "") + "' (a number field) needs the longitude field's name to show as a "
+                            + "map: it holds \"latitude, longitude\" only as a text field.");
+                }
+                n.put("pair", pair);
+                n.put("zoom", String.valueOf(Math.max(1, Math.min(19, (int) number(Json.str(n, "zoom", ""), 15)))));
+                n.put("height", String.valueOf(Math.max(120, Math.min(1200, (int) number(Json.str(n, "height", ""), 280)))));
+                n.put("center", Widgets.center(Json.str(n, "center", "")));
+                String tiles = Json.str(n, "tiles", "osm");
+                n.put("tile_url", Widgets.tileUrl(Json.str(n, "tile_url", "")));
+                n.put("tiles", tiles.equals("topo") || tiles.equals("custom") && !Json.str(n, "tile_url", "").isEmpty() ? tiles
+                        : "osm");
+                n.put("attribution", Json.str(n, "attribution", "").replaceAll("[<>{}@]", "").strip());
+                n.put("search", Json.bool(n, "search", false));
+                n.put("locate", Json.bool(n, "locate", true));
+                if (t.equals("number")) {
+                    n.put("step", "any");
+                    n.put("min", "-90");
+                    n.put("max", "90");
+                }
+                n.remove("placeholder");
+                break;
+            }
             default:
         }
     }

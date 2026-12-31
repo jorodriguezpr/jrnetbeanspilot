@@ -1,5 +1,5 @@
 /*!
- * jrui 1.4.0 - the look of the Visual Builder's components (JR NetBeans Pilot).
+ * jrui 1.5.0 - the look of the Visual Builder's components (JR NetBeans Pilot).
  * Copyright 2026 Jose Rodriguez. Licensed under the Apache License, Version 2.0.
  * Works next to Bootstrap, Tailwind or no CSS framework: change the colours with these variables.
  */
@@ -606,3 +606,50 @@ a.jrui-tile:hover { filter: brightness(1.06); }
 .jrui-fb .jrui-input { min-width: 8rem; }
 .jrui-pivot-table tbody tr.jrui-total th { background: var(--jrui-soft); }
 .jrui-gantt-bar.jrui-gantt-sum .jrui-gantt-label { color: #fff; line-height: .7rem; font-size: .6rem; }
+
+/* 0.29.0 maps */
+.jrui-mapwrap { display: flex; gap: .75rem; align-items: stretch; }
+.jrui-map-main { flex: 1 1 auto; min-width: 0; }
+.jrui-map-main > .jrui-input { margin-bottom: .4rem; width: 100%; box-sizing: border-box; }
+.jrui-map-side { flex: 0 0 16rem; display: flex; flex-direction: column; min-width: 0; }
+.jrui-map-side > .jrui-input { margin-bottom: .4rem; width: 100%; box-sizing: border-box; }
+.jrui-map-list { flex: 1 1 auto; margin: 0; padding: 0; list-style: none; overflow: auto; max-height: 420px; border: 1px solid var(--jrui-border); border-radius: var(--jrui-radius); background: var(--jrui-bg); }
+.jrui-map-list .jrui-list-item { cursor: pointer; }
+.jrui-map-list .jrui-list-item:hover, .jrui-map-list .jrui-list-item.jrui-on { background: var(--jrui-accent-soft); }
+@media (max-width: 720px) { .jrui-mapwrap { flex-direction: column; } .jrui-map-side { flex-basis: auto; } .jrui-map-list { max-height: 12rem; } }
+.jrui-map { position: relative; overflow: hidden; background: #e8eef3; border: 1px solid var(--jrui-border); border-radius: calc(var(--jrui-radius) * 1.5); touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; outline: none; isolation: isolate; }
+.jrui-map:focus-visible { box-shadow: 0 0 0 3px var(--jrui-accent-soft); border-color: var(--jrui-accent); }
+.jrui-map.jrui-panning { cursor: grabbing; }
+.jrui-map:fullscreen { border-radius: 0; height: 100% !important; }
+.jrui-map-tiles { position: absolute; inset: 0; background-image: linear-gradient(rgba(0, 0, 0, .04) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 0, 0, .04) 1px, transparent 1px); background-size: 32px 32px; }
+.jrui-map-tile { position: absolute; left: 0; top: 0; width: 256px; height: 256px; max-width: none !important; border: 0; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+.jrui-map-line { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.jrui-map-line polyline { fill: none; stroke: var(--jrui-accent); stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; opacity: .75; }
+.jrui-map-pins { position: absolute; inset: 0; pointer-events: none; }
+.jrui-map-pin { position: absolute; width: 26px; height: 36px; margin: -36px 0 0 -13px; padding: 0; background: none; border: 0; cursor: pointer; pointer-events: auto; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .3)); transition: transform .12s; transform-origin: 50% 100%; }
+.jrui-map-pin:hover, .jrui-map-pin:focus-visible, .jrui-map-pin.jrui-on { transform: scale(1.18); outline: none; z-index: 2; }
+.jrui-map-pin.jrui-dragging { transform: scale(1.3); cursor: grabbing; z-index: 3; }
+.jrui-map-pin svg { display: block; }
+.jrui-map-cluster { position: absolute; min-width: 2.1rem; height: 2.1rem; margin: -1.05rem 0 0 -1.05rem; padding: 0 .4rem; font: 600 .8rem/1 system-ui, sans-serif; color: #fff; background: var(--jrui-accent); border: 3px solid rgba(255, 255, 255, .85); border-radius: 999px; box-shadow: 0 0 0 4px var(--jrui-accent-soft), 0 2px 6px rgba(0, 0, 0, .25); cursor: pointer; pointer-events: auto; }
+.jrui-map-cluster.jrui-big { min-width: 2.6rem; height: 2.6rem; margin: -1.3rem 0 0 -1.3rem; }
+.jrui-map-popup { position: absolute; z-index: 4; min-width: 9rem; max-width: 16rem; padding: .55rem 1.6rem .55rem .7rem; transform: translate(-50%, -100%); font-size: .875rem; line-height: 1.35; color: var(--jrui-text); background: var(--jrui-bg); border-radius: var(--jrui-radius); box-shadow: 0 6px 20px rgba(0, 0, 0, .22); cursor: default; }
+.jrui-map-popup::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 12px; height: 12px; margin-left: -6px; background: var(--jrui-bg); transform: rotate(45deg); }
+.jrui-map-popup strong { display: block; margin-bottom: .1rem; }
+.jrui-map-text { color: var(--jrui-muted); }
+.jrui-map-link { display: inline-block; margin-top: .3rem; color: var(--jrui-accent); font-weight: 600; text-decoration: none; }
+.jrui-map-x { position: absolute; top: .2rem; right: .3rem; padding: 0 .25rem; font-size: 1.1rem; line-height: 1; color: var(--jrui-muted); background: none; border: 0; cursor: pointer; }
+.jrui-map-ctl { position: absolute; z-index: 5; top: .6rem; right: .6rem; display: flex; flex-direction: column; overflow: hidden; background: var(--jrui-bg); border-radius: var(--jrui-radius); box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+.jrui-map-btn { width: 2rem; height: 2rem; padding: 0; font-size: 1.05rem; line-height: 1; color: var(--jrui-text); background: var(--jrui-bg); border: 0; border-bottom: 1px solid var(--jrui-border); cursor: pointer; }
+.jrui-map-btn:last-child { border-bottom: 0; }
+.jrui-map-ctl[hidden], .jrui-map-popup[hidden], .jrui-location-results[hidden] { display: none; }
+.jrui-map-btn:hover { background: var(--jrui-soft); }
+.jrui-map-btn:disabled { color: var(--jrui-muted); opacity: .5; cursor: default; }
+.jrui-map-attr { position: absolute; z-index: 5; right: 0; bottom: 0; max-width: 100%; padding: .1rem .4rem; font: 11px/1.4 system-ui, sans-serif; color: #333; background: rgba(255, 255, 255, .8); border-top-left-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jrui-map-attr a { color: #0b5cad; text-decoration: none; }
+.jrui-location { position: relative; }
+.jrui-location-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-bottom: .4rem; }
+.jrui-location-bar > .jrui-input { flex: 1 1 12rem; width: auto; margin: 0; }
+.jrui-location-at { font-size: .85rem; font-variant-numeric: tabular-nums; margin-right: auto; }
+.jrui-location-results { position: absolute; z-index: 1050; left: 0; right: 0; margin: 0; padding: .25rem; list-style: none; background: var(--jrui-bg); border: 1px solid var(--jrui-border); border-radius: var(--jrui-radius); box-shadow: 0 8px 24px rgba(0, 0, 0, .12); max-height: 14rem; overflow: auto; }
+.jrui-location-results li { padding: .35rem .5rem; font-size: .875rem; border-radius: 4px; cursor: pointer; }
+.jrui-location-results li:hover, .jrui-location-results li:focus { background: var(--jrui-accent-soft); outline: none; }

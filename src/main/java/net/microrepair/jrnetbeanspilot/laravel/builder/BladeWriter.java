@@ -57,7 +57,7 @@ public final class BladeWriter {
     /** The fields bound to data sources (Design.bindings). */
     private Map<Map<String, Object>, String[]> bound = new java.util.IdentityHashMap<>();
     /** The version of jrui.js / jrui.css the builder copies into the app. */
-    public static final String JRUI_VERSION = "1.4.0";
+    public static final String JRUI_VERSION = "1.5.0";
     /** page, create, edit (module pages: values from $record), modal. */
     private String mode = "page";
     private String routeBase = "";
@@ -2371,8 +2371,8 @@ public final class BladeWriter {
         StringBuilder b = new StringBuilder();
         for (String k : new String[] {"min", "max", "step"}) {
             String v = Json.str(f, k, "").strip();
-            if (!v.isEmpty() && (t.equals("number") || t.startsWith("date") || t.equals("time")) && v.matches(
-                    "[0-9.:\\-T]+")) {
+            if (!v.isEmpty() && (t.equals("number") || t.startsWith("date") || t.equals("time")) && (v.matches(
+                    "[0-9.:\\-T]+") || k.equals("step") && v.equals("any"))) {
                 b.append(' ').append(k).append("=\"").append(v).append('"');
             }
         }
@@ -2400,6 +2400,17 @@ public final class BladeWriter {
             return "";
         }
         StringBuilder b = new StringBuilder(" data-jrui=\"" + ui + "\"");
+        if (ui.equals("location")) {
+            for (String k : new String[] {"pair", "zoom", "height", "center", "tiles", "tile_url", "attribution"}) {
+                String v = Json.str(f, k, "");
+                if (!v.isEmpty() && !(k.equals("tiles") && v.equals("osm"))) {
+                    b.append(" data-jrui-").append(k.replace('_', '-')).append("=\"").append(attr(v)).append('"');
+                }
+            }
+            b.append(" data-jrui-search=\"").append(Json.bool(f, "search", false) ? "1" : "0").append('"');
+            b.append(" data-jrui-locate=\"").append(Json.bool(f, "locate", true) ? "1" : "0").append('"');
+            return b.toString();
+        }
         String[][] opts = {{"money", "currency", "currency"}, {"slider", "suffix", "suffix"}, {"mask", "mask", "mask"},
             {"range", "min", "min"}, {"range", "max", "max"}, {"range", "step", "step"}, {"speech", "lang", "lang"},
             {"autocomplete", "suggest", "list"}, {"wysiwyg", "height", "height"}};

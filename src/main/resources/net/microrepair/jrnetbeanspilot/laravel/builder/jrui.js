@@ -1,5 +1,5 @@
 /*!
- * jrui 1.4.0 - UI components for pages made with the Visual Builder of JR NetBeans Pilot.
+ * jrui 1.5.0 - UI components for pages made with the Visual Builder of JR NetBeans Pilot.
  * Copyright 2026 Jose Rodriguez. Licensed under the Apache License, Version 2.0.
  *
  * Each component starts from ordinary HTML that works without this script: a number input becomes
@@ -13,7 +13,11 @@
 (function () {
     'use strict';
 
-    var VERSION = '1.4.0';
+    var VERSION = '1.5.0';
+    // the Visual Builder loads this script with data-jrui-noauto (its page allows no inline script to say so)
+    if (document.currentScript && document.currentScript.hasAttribute('data-jrui-noauto')) {
+        window.JrUINoAuto = true;
+    }
     var widgets = {};
 
     // ------------------------------------------------------------------ helpers
@@ -79,6 +83,12 @@
             widget.classList.add('jrui-invalid');
             if (focusEl && focusEl.focus) {
                 focusEl.focus();
+                // the browser then focuses the (hidden) input it checked: the widget takes the focus back
+                setTimeout(function () {
+                    if (document.activeElement === input) {
+                        focusEl.focus();
+                    }
+                }, 0);
             }
         });
         input.addEventListener('change', function () {
@@ -5238,6 +5248,932 @@
 
     // ------------------------------------------------------------------ start
 
+    // ------------------------------------------------------------------ 0.29.0 maps
+
+    /**
+     * The map tiles: OpenStreetMap's (free for light use: a busy site should use its own tile server or a tile
+     * provider), OpenTopoMap's, or an address with {z}, {x} and {y} (and {s} for a, b, c) from the page.
+     */
+    var MAP_TILES = {
+        osm: {url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19,
+            attr: '\u00a9 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'},
+        topo: {url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', max: 17,
+            attr: '\u00a9 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, SRTM '
+                + '| \u00a9 <a href="https://opentopomap.org" target="_blank" rel="noopener">OpenTopoMap</a> (CC-BY-SA)'}
+    };
+    var TILE = 256;
+
+    function tileSource(kind, url, attribution) {
+        if (kind === 'custom' && /^(https?:)?\/\/[^\s"'<>]+$|^\/[^\s"'<>]*$/.test(url || '') && /\{z\}/.test(url)
+                && /\{x\}/.test(url) && /\{y\}/.test(url)) {
+            return {url: url, max: 19, text: attribution || ''};
+        }
+        return MAP_TILES[kind] || MAP_TILES.osm;
+    }
+
+    /** "18.46, -66.10" as {lat, lng}, or null. */
+    function latLng(s) {
+        var m = /^\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*$/.exec(String(s === null || s === undefined ? '' : s));
+        if (!m) {
+            return null;
+        }
+        var lat = parseFloat(m[1]);
+        var lng = parseFloat(m[2]);
+        return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? {lat: lat, lng: lng} : null;
+    }
+
+    function fixed6(v) {
+        return String(Math.round(v * 1e6) / 1e6);
+    }
+
+    /** Web Mercator: a place as pixels of the whole world at zoom z, and back. */
+    function project(lat, lng, z) {
+        var size = TILE * Math.pow(2, z);
+        var s = Math.min(0.9999, Math.max(-0.9999, Math.sin(lat * Math.PI / 180)));
+        return {x: (lng + 180) / 360 * size, y: (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * size};
+    }
+
+    function unproject(x, y, z) {
+        var size = TILE * Math.pow(2, z);
+        var lng = x / size * 360 - 180;
+        var n = Math.PI - 2 * Math.PI * y / size;
+        var lat = 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+        lng = ((lng + 180) % 360 + 360) % 360 - 180;
+        return {lat: lat, lng: lng};
+    }
+
+    function pinSvg(color) {
+        return '<svg viewBox="0 0 24 34" width="26" height="36" aria-hidden="true"><path d="M12 33C12 33 2 19.5 2 12a10 10 0 0 1 20 0'
+            + 'c0 7.5-10 21-10 21z" fill="' + color + '" stroke="rgba(0,0,0,.35)" stroke-width="1"/><circle cx="12" cy="12" r="4" '
+            + 'fill="#fff"/></svg>';
+    }
+
+    function cssColor(v, def) {
+        v = String(v === null || v === undefined ? '' : v).trim();
+        return /^#[0-9a-f]{3,8}$/i.test(v) || /^[a-z]{3,20}$/i.test(v) ? v : def;
+    }
+
+    /**
+     * A map in a box: tiles that pan (drag, arrows) and zoom (wheel, double click, pinch, + and -), markers with a popup,
+     * markers close together in one circle (cluster), a line through the markers. Returns what the widgets use.
+     * opts: height, tiles, tileUrl, attribution, wheel, cluster, line, still (no moving: the builder's canvas), onClick(ll),
+     * onMove(marker, ll) (a marker was dragged), drag (markers can be dragged).
+     */
+    function mapView(holder, opts) {
+        opts = opts || {};
+        var src = tileSource(opts.tiles, opts.tileUrl, opts.attribution);
+        var maxZ = src.max || 19;
+        var box = h('div', {cls: 'jrui-map', tabindex: opts.still ? null : '0', role: 'application',
+            'aria-label': opts.label || 'Map', style: 'height:' + (opts.height || 400) + 'px'});
+        var tiles = h('div', {cls: 'jrui-map-tiles'});
+        var svgNS = 'http://www.w3.org/2000/svg';
+        var lineSvg = document.createElementNS(svgNS, 'svg');
+        lineSvg.setAttribute('class', 'jrui-map-line');
+        var poly = document.createElementNS(svgNS, 'polyline');
+        lineSvg.appendChild(poly);
+        var pins = h('div', {cls: 'jrui-map-pins'});
+        var pop = h('div', {cls: 'jrui-map-popup', hidden: true});
+        var attr = h('div', {cls: 'jrui-map-attr'});
+        if (src.attr) {
+            attr.innerHTML = src.attr;
+        } else {
+            attr.textContent = src.text || '';
+        }
+        var zin = h('button', {type: 'button', cls: 'jrui-map-btn', 'aria-label': 'Zoom in', title: 'Zoom in', text: '+'});
+        var zout = h('button', {type: 'button', cls: 'jrui-map-btn', 'aria-label': 'Zoom out', title: 'Zoom out', text: '\u2212'});
+        var fitB = h('button', {type: 'button', cls: 'jrui-map-btn', 'aria-label': 'Show all', title: 'Show all', text: '\u2922'});
+        var full = h('button', {type: 'button', cls: 'jrui-map-btn', 'aria-label': 'Full screen', title: 'Full screen', text: '\u26f6'});
+        var ctl = h('div', {cls: 'jrui-map-ctl'}, [zin, zout, fitB, box.requestFullscreen ? full : null]);
+        box.appendChild(tiles);
+        box.appendChild(lineSvg);
+        box.appendChild(pins);
+        box.appendChild(pop);
+        box.appendChild(ctl);
+        box.appendChild(attr);
+        holder.appendChild(box);
+
+        var z = 2;
+        var cx = TILE * 2;
+        var cy = TILE * 2;
+        var markers = [];
+        var cache = {};
+        var openOne = null;
+        var api;
+
+        function size() {
+            return {w: box.clientWidth || 600, h: box.clientHeight || 400};
+        }
+
+        function world() {
+            return TILE * Math.pow(2, z);
+        }
+
+        function clampY() {
+            var s = size();
+            var wsz = world();
+            cy = wsz <= s.h ? wsz / 2 : Math.max(s.h / 2, Math.min(wsz - s.h / 2, cy));
+            cx = ((cx % wsz) + wsz) % wsz;
+        }
+
+        function tileUrl(x, y) {
+            var n = Math.pow(2, z);
+            var tx = ((x % n) + n) % n;
+            return src.url.replace('{s}', 'abc'.charAt(Math.abs(tx + y) % 3)).replace('{z}', z).replace('{x}', tx).replace('{y}', y);
+        }
+
+        /** A place's spot in the box (the world copy closest to the middle). */
+        function spot(lat, lng) {
+            var p = project(lat, lng, z);
+            var wsz = world();
+            var s = size();
+            var dx = p.x - cx;
+            dx -= Math.round(dx / wsz) * wsz;
+            return {x: s.w / 2 + dx, y: s.h / 2 + p.y - cy};
+        }
+
+        function placeAt(px, py) {
+            var s = size();
+            return unproject(cx + px - s.w / 2, cy + py - s.h / 2, z);
+        }
+
+        function drawTiles() {
+            var s = size();
+            var left = cx - s.w / 2;
+            var top = cy - s.h / 2;
+            var n = Math.pow(2, z);
+            var keep = {};
+            for (var ty = Math.floor(top / TILE); ty <= Math.floor((top + s.h) / TILE); ty++) {
+                if (ty < 0 || ty >= n) {
+                    continue;
+                }
+                for (var tx = Math.floor(left / TILE); tx <= Math.floor((left + s.w) / TILE); tx++) {
+                    var key = z + '/' + tx + '/' + ty;
+                    var img = cache[key];
+                    if (!img) {
+                        img = h('img', {cls: 'jrui-map-tile', alt: '', draggable: 'false', src: tileUrl(tx, ty)});
+                        img.addEventListener('error', function () { this.style.visibility = 'hidden'; });
+                        cache[key] = img;
+                        tiles.appendChild(img);
+                    }
+                    img.style.transform = 'translate(' + Math.round(tx * TILE - left) + 'px,' + Math.round(ty * TILE - top) + 'px)';
+                    keep[key] = true;
+                }
+            }
+            Object.keys(cache).forEach(function (k) {
+                if (!keep[k]) {
+                    if (cache[k].parentNode) {
+                        cache[k].parentNode.removeChild(cache[k]);
+                    }
+                    delete cache[k];
+                }
+            });
+        }
+
+        function groups() {
+            var shown = markers.filter(function (m) { return !m.hidden; });
+            if (!opts.cluster || shown.length < 2) {
+                return shown.map(function (m) { return [m]; });
+            }
+            var cells = {};
+            var out = [];
+            shown.forEach(function (m) {
+                var p = project(m.lat, m.lng, z);
+                var key = Math.floor(p.x / 56) + ':' + Math.floor(p.y / 56);
+                if (!cells[key]) {
+                    cells[key] = [];
+                    out.push(cells[key]);
+                }
+                cells[key].push(m);
+            });
+            return out;
+        }
+
+        function drawPins() {
+            pins.textContent = '';
+            var s = size();
+            groups().forEach(function (g) {
+                if (g.length > 1 && z < maxZ) {
+                    var lat = 0;
+                    var lng = 0;
+                    g.forEach(function (m) {
+                        lat += m.lat;
+                        lng += m.lng;
+                    });
+                    var at = spot(lat / g.length, lng / g.length);
+                    if (at.x < -40 || at.y < -40 || at.x > s.w + 40 || at.y > s.h + 40) {
+                        return;
+                    }
+                    var c = h('button', {type: 'button', cls: 'jrui-map-cluster' + (g.length >= 10 ? ' jrui-big' : ''),
+                        'aria-label': g.length + ' places', title: g.length + ' places', text: String(g.length),
+                        style: 'left:' + Math.round(at.x) + 'px;top:' + Math.round(at.y) + 'px'});
+                    c.addEventListener('click', function (e) {
+                        e.stopPropagation();
+                        api.fit(g, true);
+                    });
+                    pins.appendChild(c);
+                    return;
+                }
+                g.forEach(function (m) {
+                    var p = spot(m.lat, m.lng);
+                    if (p.x < -40 || p.y < -10 || p.x > s.w + 40 || p.y > s.h + 60) {
+                        return;
+                    }
+                    var b = h('button', {type: 'button', cls: 'jrui-map-pin' + (m === openOne ? ' jrui-on' : ''),
+                        'aria-label': m.title || 'Place', title: m.title || '',
+                        style: 'left:' + Math.round(p.x) + 'px;top:' + Math.round(p.y) + 'px'});
+                    b.innerHTML = pinSvg(m.color || 'var(--jrui-accent)');
+                    b.addEventListener('click', function (e) {
+                        e.stopPropagation();
+                        if (b.__moved) {
+                            return;
+                        }
+                        api.open(m);
+                    });
+                    if (opts.drag && !opts.still) {
+                        dragPin(b, m);
+                    }
+                    pins.appendChild(b);
+                });
+            });
+            if (opts.line) {
+                var pts = markers.filter(function (m) { return !m.hidden; }).map(function (m) {
+                    var q = spot(m.lat, m.lng);
+                    return Math.round(q.x) + ',' + Math.round(q.y);
+                });
+                poly.setAttribute('points', pts.join(' '));
+            }
+            drawPopup();
+        }
+
+        function drawPopup() {
+            if (!openOne) {
+                pop.hidden = true;
+                return;
+            }
+            var p = spot(openOne.lat, openOne.lng);
+            pop.hidden = false;
+            pop.style.left = Math.round(p.x) + 'px';
+            pop.style.top = Math.round(p.y - 40) + 'px';
+        }
+
+        function draw() {
+            clampY();
+            drawTiles();
+            drawPins();
+            zin.disabled = z >= maxZ;
+            zout.disabled = z <= 1;
+        }
+
+        function zoomAt(nz, px, py) {
+            nz = Math.max(1, Math.min(maxZ, nz));
+            if (nz === z) {
+                return;
+            }
+            var s = size();
+            if (px === undefined) {
+                px = s.w / 2;
+                py = s.h / 2;
+            }
+            var ll = placeAt(px, py);
+            z = nz;
+            var p = project(ll.lat, ll.lng, z);
+            cx = p.x - (px - s.w / 2);
+            cy = p.y - (py - s.h / 2);
+            draw();
+        }
+
+        function local(e) {
+            var r = box.getBoundingClientRect();
+            return {x: e.clientX - r.left, y: e.clientY - r.top};
+        }
+
+        function dragPin(b, m) {
+            b.addEventListener('pointerdown', function (e) {
+                e.stopPropagation();
+                if (e.button !== 0) {
+                    return;
+                }
+                var start = local(e);
+                var moved = false;
+                b.__moved = false;
+                b.setPointerCapture(e.pointerId);
+                function mv(ev) {
+                    var q = local(ev);
+                    if (!moved && Math.abs(q.x - start.x) + Math.abs(q.y - start.y) < 4) {
+                        return;
+                    }
+                    moved = true;
+                    b.__moved = true;
+                    b.classList.add('jrui-dragging');
+                    b.style.left = q.x + 'px';
+                    b.style.top = q.y + 'px';
+                }
+                function up(ev) {
+                    b.removeEventListener('pointermove', mv);
+                    b.removeEventListener('pointerup', up);
+                    b.removeEventListener('pointercancel', up);
+                    if (!moved) {
+                        return;
+                    }
+                    var q = local(ev);
+                    var ll = placeAt(q.x, q.y);
+                    var before = {lat: m.lat, lng: m.lng};
+                    m.lat = ll.lat;
+                    m.lng = ll.lng;
+                    draw();
+                    if (opts.onMove) {
+                        opts.onMove(m, ll, before);
+                    }
+                    setTimeout(function () { b.__moved = false; }, 0);
+                }
+                b.addEventListener('pointermove', mv);
+                b.addEventListener('pointerup', up);
+                b.addEventListener('pointercancel', up);
+            });
+        }
+
+        if (!opts.still) {
+            var down = {};
+            var pan = null;
+            var pinch = null;
+            box.addEventListener('pointerdown', function (e) {
+                if (e.target.closest('.jrui-map-ctl, .jrui-map-popup, .jrui-map-attr, .jrui-map-pin, .jrui-map-cluster')) {
+                    return;
+                }
+                down[e.pointerId] = local(e);
+                box.setPointerCapture(e.pointerId);
+                var ids = Object.keys(down);
+                if (ids.length === 1) {
+                    pan = {x: down[ids[0]].x, y: down[ids[0]].y, cx: cx, cy: cy, moved: false};
+                } else if (ids.length === 2) {
+                    var a = down[ids[0]];
+                    var b = down[ids[1]];
+                    pinch = {d: Math.hypot(a.x - b.x, a.y - b.y) || 1};
+                    pan = null;
+                }
+            });
+            box.addEventListener('pointermove', function (e) {
+                if (!down[e.pointerId]) {
+                    return;
+                }
+                down[e.pointerId] = local(e);
+                var ids = Object.keys(down);
+                if (pinch && ids.length === 2) {
+                    var a = down[ids[0]];
+                    var b = down[ids[1]];
+                    var d = Math.hypot(a.x - b.x, a.y - b.y);
+                    if (d / pinch.d > 1.6 || d / pinch.d < 0.62) {
+                        zoomAt(z + (d > pinch.d ? 1 : -1), (a.x + b.x) / 2, (a.y + b.y) / 2);
+                        pinch.d = d;
+                    }
+                } else if (pan) {
+                    var q = down[e.pointerId];
+                    if (Math.abs(q.x - pan.x) + Math.abs(q.y - pan.y) > 3) {
+                        pan.moved = true;
+                        box.classList.add('jrui-panning');
+                    }
+                    cx = pan.cx - (q.x - pan.x);
+                    cy = pan.cy - (q.y - pan.y);
+                    draw();
+                }
+            });
+            function lift(e) {
+                if (!down[e.pointerId]) {
+                    return;
+                }
+                var q = down[e.pointerId];
+                delete down[e.pointerId];
+                box.classList.remove('jrui-panning');
+                if (pan && !pan.moved && e.type === 'pointerup') {
+                    if (opts.onClick) {
+                        opts.onClick(placeAt(q.x, q.y));
+                    } else if (openOne) {
+                        api.close();
+                    }
+                }
+                if (!Object.keys(down).length) {
+                    pan = null;
+                    pinch = null;
+                }
+            }
+            box.addEventListener('pointerup', lift);
+            box.addEventListener('pointercancel', lift);
+            box.addEventListener('dblclick', function (e) {
+                if (e.target.closest('.jrui-map-ctl, .jrui-map-popup')) {
+                    return;
+                }
+                e.preventDefault();
+                var q = local(e);
+                zoomAt(z + 1, q.x, q.y);
+            });
+            if (opts.wheel !== false) {
+                var acc = 0;
+                var last = 0;
+                box.addEventListener('wheel', function (e) {
+                    e.preventDefault();
+                    acc += e.deltaY * (e.deltaMode === 1 ? 33 : 1);
+                    var now = Date.now();
+                    if (Math.abs(acc) >= 50 && now - last > 220) {
+                        var q = local(e);
+                        zoomAt(z + (acc < 0 ? 1 : -1), q.x, q.y);
+                        acc = 0;
+                        last = now;
+                    }
+                }, {passive: false});
+            }
+            box.addEventListener('keydown', function (e) {
+                var k = e.key;
+                if (e.target !== box) {
+                    return;
+                }
+                if (k === '+' || k === '=') {
+                    zoomAt(z + 1);
+                } else if (k === '-' || k === '_') {
+                    zoomAt(z - 1);
+                } else if (/^Arrow/.test(k)) {
+                    cx += k === 'ArrowLeft' ? -80 : k === 'ArrowRight' ? 80 : 0;
+                    cy += k === 'ArrowUp' ? -80 : k === 'ArrowDown' ? 80 : 0;
+                    draw();
+                } else if (k === 'Escape' && openOne) {
+                    api.close();
+                } else {
+                    return;
+                }
+                e.preventDefault();
+            });
+            zin.addEventListener('click', function () { zoomAt(z + 1); });
+            zout.addEventListener('click', function () { zoomAt(z - 1); });
+            fitB.addEventListener('click', function () { api.fit(); });
+            full.addEventListener('click', function () {
+                if (document.fullscreenElement === box) {
+                    document.exitFullscreen();
+                } else {
+                    box.requestFullscreen().catch(function () { /* not allowed */ });
+                }
+            });
+            if (window.ResizeObserver) {
+                new ResizeObserver(function () { draw(); }).observe(box);
+            } else {
+                window.addEventListener('resize', draw);
+            }
+        } else {
+            ctl.hidden = true;
+        }
+
+        api = {
+            box: box,
+            setView: function (lat, lng, zoom) {
+                z = Math.max(1, Math.min(maxZ, Math.round(zoom === undefined ? z : zoom)));
+                var p = project(lat, lng, z);
+                cx = p.x;
+                cy = p.y;
+                draw();
+            },
+            /** Shows these markers (all of them when none are given). */
+            fit: function (list, closer) {
+                list = (list || markers).filter(function (m) { return !m.hidden; });
+                if (!list.length) {
+                    return false;
+                }
+                if (list.length === 1) {
+                    api.setView(list[0].lat, list[0].lng, Math.max(z, opts.oneZoom || 14));
+                    return true;
+                }
+                var s = size();
+                var best = 1;
+                for (var zz = maxZ; zz >= 1; zz--) {
+                    var xs = [];
+                    var ys = [];
+                    list.forEach(function (m) {
+                        var p = project(m.lat, m.lng, zz);
+                        xs.push(p.x);
+                        ys.push(p.y);
+                    });
+                    if (Math.max.apply(null, xs) - Math.min.apply(null, xs) <= s.w - 70
+                            && Math.max.apply(null, ys) - Math.min.apply(null, ys) <= s.h - 90) {
+                        best = zz;
+                        break;
+                    }
+                }
+                var la = 0;
+                var lo = 0;
+                var minLat = 90;
+                var maxLat = -90;
+                list.forEach(function (m) {
+                    minLat = Math.min(minLat, m.lat);
+                    maxLat = Math.max(maxLat, m.lat);
+                    lo += m.lng;
+                });
+                la = (minLat + maxLat) / 2;
+                var lngs = list.map(function (m) { return m.lng; });
+                var mid = (Math.min.apply(null, lngs) + Math.max.apply(null, lngs)) / 2;
+                api.setView(la, isNaN(mid) ? lo / list.length : mid, closer ? Math.max(best, z + 1) : best);
+                // the pins point up: give the top ones room
+                cy -= 12;
+                draw();
+                return true;
+            },
+            setMarkers: function (list) {
+                markers = list;
+                if (openOne && markers.indexOf(openOne) < 0) {
+                    openOne = null;
+                }
+                draw();
+            },
+            markers: function () {
+                return markers;
+            },
+            open: function (m) {
+                openOne = m;
+                pop.textContent = '';
+                var close = h('button', {type: 'button', cls: 'jrui-map-x', 'aria-label': 'Close', text: '\u00d7'});
+                close.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    api.close();
+                });
+                pop.appendChild(close);
+                if (m.title) {
+                    pop.appendChild(h('strong', {text: m.title}));
+                }
+                if (m.text) {
+                    pop.appendChild(h('div', {cls: 'jrui-map-text', text: m.text}));
+                }
+                if (m.url) {
+                    pop.appendChild(h('a', {href: m.url, cls: 'jrui-map-link', text: 'Open'}));
+                }
+                if (!m.title && !m.text && !m.url) {
+                    pop.appendChild(h('span', {cls: 'jrui-muted', text: fixed6(m.lat) + ', ' + fixed6(m.lng)}));
+                }
+                // only as much moving as the popup needs to be seen
+                pop.hidden = false;
+                var p = spot(m.lat, m.lng);
+                var s = size();
+                var room = Math.min((pop.offsetHeight || 80) + 50, s.h - 20);
+                var half = Math.min((pop.offsetWidth || 180) / 2 + 10, s.w / 2);
+                cx += p.x < half ? p.x - half : p.x > s.w - half ? p.x - (s.w - half) : 0;
+                cy += p.y < room ? p.y - room : p.y > s.h - 10 ? p.y - (s.h - 10) : 0;
+                draw();
+                if (opts.onOpen) {
+                    opts.onOpen(m);
+                }
+            },
+            close: function () {
+                openOne = null;
+                draw();
+            },
+            zoom: function () {
+                return z;
+            },
+            center: function () {
+                var s = size();
+                return placeAt(s.w / 2, s.h / 2);
+            },
+            draw: draw
+        };
+        return api;
+    }
+
+    /** The places of a map widget: typed lines ("lat, lng | title | text | link | color") or the model's records. */
+    function mapPlaces(el) {
+        var p = payload(el);
+        var out = [];
+        if (p.rows !== null) {
+            var cLat = data(el, 'lat', 'latitude');
+            var cLng = data(el, 'lng', 'longitude');
+            var cT = data(el, 'ctitle', 'name');
+            var cS = data(el, 'csub', '');
+            var cC = data(el, 'color', '');
+            p.rows.forEach(function (r) {
+                var lat = parseFloat(r[cLat]);
+                var lng = parseFloat(r[cLng]);
+                if (isNaN(lat) || isNaN(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+                    return;
+                }
+                out.push({id: r.id, lat: lat, lng: lng, title: r[cT] === null || r[cT] === undefined ? '' : String(r[cT]),
+                    text: cS && r[cS] !== null && r[cS] !== undefined ? String(r[cS]) : '', url: r._url || '',
+                    color: cC ? cssColor(r[cC], '') : ''});
+            });
+        } else {
+            p.lines.forEach(function (l, i) {
+                var c = cells(l);
+                var ll = latLng(c[0]);
+                if (ll) {
+                    out.push({id: 't' + i, lat: ll.lat, lng: ll.lng, title: c[1] || '', text: c[2] || '',
+                        url: c[3] && !/^javascript:/i.test(c[3]) ? c[3] : '', color: cssColor(c[4], '')});
+                }
+            });
+        }
+        return out;
+    }
+
+    widgets.map = function (el) {
+        var still = inBuilder(el);
+        var places = mapPlaces(el);
+        var saves = !still && data(el, 'edit', '0') === '1' && data(el, 'save', '');
+        var cLat = data(el, 'lat', 'latitude');
+        var cLng = data(el, 'lng', 'longitude');
+        var withList = data(el, 'list', '0') === '1';
+        var wrap = h('div', {cls: 'jrui-mapwrap' + (withList ? ' jrui-with-list' : '')});
+        var side = withList ? h('div', {cls: 'jrui-map-side'}) : null;
+        var ul = withList ? h('ul', {cls: 'jrui-map-list', role: 'list'}) : null;
+        var term = '';
+        var holder = h('div', {cls: 'jrui-map-main'});
+        if (side) {
+            if (data(el, 'search', '0') === '1') {
+                side.appendChild(searchBox('Search places', function (v) {
+                    term = v;
+                    filter();
+                }));
+            }
+            side.appendChild(ul);
+            wrap.appendChild(side);
+        } else if (data(el, 'search', '0') === '1') {
+            holder.appendChild(searchBox('Search places', function (v) {
+                term = v;
+                filter();
+            }));
+        }
+        wrap.appendChild(holder);
+        var title = titleOfWidget(el);
+        if (title) {
+            el.appendChild(title);
+        }
+        el.appendChild(wrap);
+        var view = mapView(holder, {height: parseInt(data(el, 'height', '420'), 10) || 420, tiles: data(el, 'tiles', 'osm'),
+            tileUrl: data(el, 'tile-url', ''), attribution: data(el, 'attribution', ''), still: still,
+            wheel: data(el, 'wheel', '1') === '1', cluster: data(el, 'cluster', '1') === '1', line: data(el, 'line', '0') === '1',
+            drag: data(el, 'edit', '0') === '1', label: data(el, 'title', '') || 'Map',
+            onOpen: function (m) { mark(m); },
+            onMove: function (m, ll, before) {
+                m.lat = Math.round(ll.lat * 1e6) / 1e6;
+                m.lng = Math.round(ll.lng * 1e6) / 1e6;
+                el.dispatchEvent(new CustomEvent('jrui:moved', {bubbles: true, detail: {id: m.id, lat: m.lat, lng: m.lng}}));
+                if (!saves || String(m.id).charAt(0) === 't') {
+                    return;
+                }
+                var v = {};
+                v[cLat] = fixed6(m.lat);
+                v[cLng] = fixed6(m.lng);
+                saveTo(el, 'update', m.id, v).then(function () {
+                    toast((m.title || 'The place') + ' was moved.', 'success');
+                }, function () {
+                    m.lat = before.lat;
+                    m.lng = before.lng;
+                    view.draw();
+                });
+            }});
+        view.setMarkers(places);
+        function filter() {
+            places.forEach(function (m) {
+                m.hidden = !!term && (m.title + ' ' + m.text).toLowerCase().indexOf(term) < 0;
+            });
+            view.setMarkers(places);
+            drawList();
+            if (term) {
+                view.fit();
+            }
+        }
+        function mark(m) {
+            if (!ul) {
+                return;
+            }
+            Array.prototype.forEach.call(ul.children, function (li) { li.classList.toggle('jrui-on', li.__m === m); });
+        }
+        function drawList() {
+            if (!ul) {
+                return;
+            }
+            ul.textContent = '';
+            places.forEach(function (m) {
+                if (m.hidden) {
+                    return;
+                }
+                var li = h('li', {cls: 'jrui-list-item', tabindex: '0'}, [h('span', {cls: 'jrui-list-text'}, [
+                    h('span', {cls: 'jrui-list-title', text: m.title || fixed6(m.lat) + ', ' + fixed6(m.lng)}),
+                    m.text ? h('span', {cls: 'jrui-muted', text: m.text}) : null])]);
+                li.__m = m;
+                li.addEventListener('click', function () { view.open(m); });
+                li.addEventListener('keydown', function (e) {
+                    if (e.key === 'Enter') {
+                        view.open(m);
+                    }
+                });
+                ul.appendChild(li);
+            });
+            if (!ul.children.length) {
+                ul.appendChild(h('li', {cls: 'jrui-muted jrui-list-item', text: term ? 'No places match.' : 'No places.'}));
+            }
+        }
+        drawList();
+        var center = latLng(data(el, 'center', ''));
+        var zoom = parseInt(data(el, 'zoom', '12'), 10) || 12;
+        function first() {
+            if (center && data(el, 'fit', '1') !== '1') {
+                view.setView(center.lat, center.lng, zoom);
+            } else if (!view.fit()) {
+                if (center) {
+                    view.setView(center.lat, center.lng, zoom);
+                } else {
+                    view.setView(20, 0, 2);
+                }
+            }
+        }
+        first();
+        // drawn before the page laid it out (a hidden tab, a popup): place it again when it shows
+        if (!view.box.clientWidth && window.ResizeObserver) {
+            var once = new ResizeObserver(function () {
+                if (view.box.clientWidth) {
+                    once.disconnect();
+                    first();
+                }
+            });
+            once.observe(view.box);
+        }
+        el.__jruiMap = view;
+    };
+
+    /**
+     * A field shown as a map (ui "location"): a click (or a drag of the pin) picks the place. The value is
+     * "lat, lng" in this field, or with data-jrui-pair the latitude here and the longitude in the field of that name.
+     * It can search an address (OpenStreetMap's search, sent only when the user asks) and use the device's location.
+     */
+    widgets.location = function (input) {
+        var still = inBuilder(input);
+        var pairName = data(input, 'pair', '');
+        var form = input.form || input.closest('form');
+        var pair = pairName ? (form ? form.querySelector('[name="' + pairName.replace(/"/g, '') + '"]')
+            : document.querySelector('[name="' + pairName.replace(/"/g, '') + '"]')) : null;
+        var locked = input.readOnly || input.disabled;
+        hide(input);
+        var wrap = h('div', {cls: 'jrui-location'});
+        var bar = h('div', {cls: 'jrui-location-bar'});
+        var readout = h('span', {cls: 'jrui-location-at jrui-muted'});
+        var clear = h('button', {type: 'button', cls: 'jrui-btn', text: 'Clear'});
+        var results = h('ul', {cls: 'jrui-location-results', hidden: true});
+        if (!locked && data(input, 'search', '0') === '1') {
+            var q = h('input', {type: 'search', cls: 'jrui-input', placeholder: 'Search an address', 'aria-label': 'Search an address'});
+            var go = h('button', {type: 'button', cls: 'jrui-btn', text: 'Find'});
+            var find = function () {
+                var text = q.value.trim();
+                if (!text || still) {
+                    return;
+                }
+                go.disabled = true;
+                fetch('https://nominatim.openstreetmap.org/search?format=json&limit=5&q=' + encodeURIComponent(text),
+                    {headers: {'Accept': 'application/json'}}).then(function (r) { return r.json(); }).then(function (list) {
+                    results.textContent = '';
+                    (list || []).forEach(function (it) {
+                        var li = h('li', {tabindex: '0', text: it.display_name});
+                        var pick = function () {
+                            set(parseFloat(it.lat), parseFloat(it.lon));
+                            view.setView(parseFloat(it.lat), parseFloat(it.lon), 16);
+                            results.hidden = true;
+                        };
+                        li.addEventListener('click', pick);
+                        li.addEventListener('keydown', function (e) {
+                            if (e.key === 'Enter') {
+                                e.preventDefault();
+                                pick();
+                            }
+                        });
+                        results.appendChild(li);
+                    });
+                    if (!results.children.length) {
+                        results.appendChild(h('li', {cls: 'jrui-muted', text: 'Nothing found.'}));
+                    }
+                    results.hidden = false;
+                }).catch(function () {
+                    toast('The address search did not answer.', 'danger');
+                }).then(function () { go.disabled = false; });
+            };
+            q.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    find();
+                }
+            });
+            go.addEventListener('click', find);
+            bar.appendChild(q);
+            bar.appendChild(go);
+        }
+        if (!locked && data(input, 'locate', '1') === '1' && navigator.geolocation) {
+            var me = h('button', {type: 'button', cls: 'jrui-btn', text: '\u25ce My location'});
+            me.addEventListener('click', function () {
+                if (still) {
+                    return;
+                }
+                me.disabled = true;
+                navigator.geolocation.getCurrentPosition(function (pos) {
+                    me.disabled = false;
+                    set(pos.coords.latitude, pos.coords.longitude);
+                    view.setView(pos.coords.latitude, pos.coords.longitude, Math.max(view.zoom(), 16));
+                }, function () {
+                    me.disabled = false;
+                    toast('The browser did not give the location.', 'warning');
+                }, {enableHighAccuracy: true, timeout: 10000});
+            });
+            bar.appendChild(me);
+        }
+        bar.appendChild(readout);
+        if (!locked) {
+            bar.appendChild(clear);
+        }
+        wrap.appendChild(bar);
+        wrap.appendChild(results);
+        after(input, wrap);
+        var pin = null;
+        var view = mapView(wrap, {height: parseInt(data(input, 'height', '280'), 10) || 280, tiles: data(input, 'tiles', 'osm'),
+            tileUrl: data(input, 'tile-url', ''), attribution: data(input, 'attribution', ''), still: still, wheel: true,
+            drag: !locked, oneZoom: parseInt(data(input, 'zoom', '15'), 10) || 15, label: 'Pick a place on the map',
+            onClick: locked ? null : function (ll) { set(ll.lat, ll.lng); },
+            onMove: function (m, ll) { set(ll.lat, ll.lng); }});
+        invalidGoesTo(input, wrap, view.box);
+        function current() {
+            if (pair) {
+                var lat = parseFloat(input.value);
+                var lng = parseFloat(pair.value);
+                return isNaN(lat) || isNaN(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180 ? null : {lat: lat, lng: lng};
+            }
+            return latLng(input.value);
+        }
+        function show() {
+            var ll = current();
+            pin = ll ? {id: 'pin', lat: ll.lat, lng: ll.lng, title: input.getAttribute('aria-label') || ''} : null;
+            view.setMarkers(pin ? [pin] : []);
+            readout.textContent = ll ? fixed6(ll.lat) + ', ' + fixed6(ll.lng) : (locked ? 'No place' : 'Click the map to pick the place');
+            clear.hidden = !ll;
+        }
+        function set(lat, lng) {
+            lng = ((lng + 180) % 360 + 360) % 360 - 180;
+            if (pair) {
+                input.value = fixed6(lat);
+                pair.value = fixed6(lng);
+            } else {
+                input.value = fixed6(lat) + ', ' + fixed6(lng);
+            }
+            mine = key();
+            if (pair) {
+                fire(pair);
+            }
+            fire(input);
+            show();
+        }
+        clear.addEventListener('click', function () {
+            input.value = '';
+            if (pair) {
+                pair.value = '';
+            }
+            mine = key();
+            fire(input);
+            if (pair) {
+                fire(pair);
+            }
+            show();
+        });
+        // a value set by the page (a data source's navigator, a server event): the pin goes there
+        var mine = null;
+        function key() {
+            return input.value + '|' + (pair ? pair.value : '');
+        }
+        [input, pair].forEach(function (x) {
+            if (x) {
+                x.addEventListener('change', function () {
+                    if (key() === mine) {
+                        return;
+                    }
+                    mine = key();
+                    show();
+                    if (pin) {
+                        view.setView(pin.lat, pin.lng, Math.max(view.zoom(), zoom));
+                    }
+                });
+            }
+        });
+        var center = latLng(data(input, 'center', ''));
+        var zoom = parseInt(data(input, 'zoom', '15'), 10) || 15;
+        show();
+        mine = key();
+        function first() {
+            if (pin) {
+                view.setView(pin.lat, pin.lng, zoom);
+            } else if (center) {
+                view.setView(center.lat, center.lng, Math.min(zoom, 12));
+            } else {
+                view.setView(20, 0, 2);
+            }
+        }
+        first();
+        if (!view.box.clientWidth && window.ResizeObserver) {
+            var once = new ResizeObserver(function () {
+                if (view.box.clientWidth) {
+                    once.disconnect();
+                    first();
+                }
+            });
+            once.observe(view.box);
+        }
+    };
+
     function init(root) {
         root = root || document;
         var list = [];
@@ -5296,6 +6232,8 @@
         toast: toast,
         chart: chart,
         filterBuilder: filterBuilder,
+        map: mapView,
+        latLng: latLng,
         busy: busy,
         source: function (name) { return sources[name] || null; },
         values: pageValues,
